@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import {
   Building2,
   Plus,
@@ -17,7 +16,6 @@ import {
   HardDrive,
   Code2,
   ExternalLink,
-  Settings,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { API_BASE_URL } from "@/config/api";
@@ -152,24 +150,15 @@ export default function OrganizationCompaniesPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0 flex-wrap">
-            <Link
-              href="/organization/settings"
-              className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white text-sm font-bold px-5 py-3.5 rounded-2xl border border-white/15 transition-all shadow-sm active:scale-95"
+          {isAdmin && (
+            <button
+              onClick={openAdd}
+              className="inline-flex items-center gap-2 bg-[#f99d1c] hover:bg-[#e88f10] text-white text-sm font-bold px-6 py-3.5 rounded-2xl shadow-xl shadow-[#f99d1c]/30 transition-all shrink-0 active:scale-95"
             >
-              <Settings size={18} className="text-[#f99d1c]" />
-              CRM Lead Settings
-            </Link>
-            {isAdmin && (
-              <button
-                onClick={openAdd}
-                className="inline-flex items-center gap-2 bg-[#f99d1c] hover:bg-[#e88f10] text-white text-sm font-bold px-6 py-3.5 rounded-2xl shadow-xl shadow-[#f99d1c]/30 transition-all active:scale-95"
-              >
-                <Plus size={18} />
-                Onboard Company
-              </button>
-            )}
-          </div>
+              <Plus size={18} />
+              Onboard Company
+            </button>
+          )}
         </div>
 
         <div className="absolute top-0 right-0 w-80 h-80 bg-white/5 rounded-full -translate-y-1/2 translate-x-1/2 blur-2xl pointer-events-none" />
