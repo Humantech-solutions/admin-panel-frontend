@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   Building2,
   Plus,
@@ -16,6 +17,7 @@ import {
   HardDrive,
   Code2,
   ExternalLink,
+  Settings,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { API_BASE_URL } from "@/config/api";
@@ -24,7 +26,7 @@ import CompanyOnboardingDrawer from "@/components/CompanyOnboardingDrawer";
 import EmbedCodeModal from "@/components/EmbedCodeModal";
 
 function authHeaders() {
-  const token = sessionStorage.getItem("adminToken");
+  const token = typeof window !== "undefined" ? sessionStorage.getItem("adminToken") : "";
   return { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
 }
 
@@ -37,7 +39,7 @@ export default function OrganizationCompaniesPage() {
   const isEditor = user?.role === "super_editor";
   const isViewer = user?.role === "super_viewer";
 
-  // Role check: Only Super Admin / Product Owner can access
+  // Role check: Only Super Admin / Product Owner roles can access
   useEffect(() => {
     if (user && !["superadmin", "super_user", "super_editor", "super_viewer"].includes(user.role || "") && !loading) {
       const targetSlug = (user as any).companySlug || companies[0]?.slug;
@@ -69,13 +71,18 @@ export default function OrganizationCompaniesPage() {
     return acc + ((comp as any).storageMB || (comp as any).storageUsedMB || 0);
   }, 0);
 
-  const totalCapacityGB = (companies as any)?.totalCapacityGB || (companies as any)?.ec2CapacityGB || Number(process.env.NEXT_PUBLIC_EC2_STORAGE_LIMIT_GB) || 0;
+  const totalCapacityGB =
+    (companies as any)?.totalCapacityGB ||
+    (companies as any)?.ec2CapacityGB ||
+    Number(process.env.NEXT_PUBLIC_EC2_STORAGE_LIMIT_GB) ||
+    0;
 
-  const formattedUsed = totalStorageMB >= 1024
-    ? `${(totalStorageMB / 1024).toFixed(1)} GB`
-    : `${totalStorageMB} MB`;
+  const formattedUsed =
+    totalStorageMB >= 1024
+      ? `${(totalStorageMB / 1024).toFixed(1)} GB`
+      : `${totalStorageMB} MB`;
 
-  /* ── Drawer helpers ── */
+  /* ── Drawer & Action helpers ── */
   const openAdd = () => {
     setEditTarget(null);
     setDrawerOpen(true);
@@ -98,7 +105,11 @@ export default function OrganizationCompaniesPage() {
     } catch {
       console.error("Toggle failed");
     } finally {
-      setTogglingIds((s) => { const n = new Set(s); n.delete(company._id); return n; });
+      setTogglingIds((s) => {
+        const n = new Set(s);
+        n.delete(company._id);
+        return n;
+      });
     }
   };
 
@@ -141,15 +152,24 @@ export default function OrganizationCompaniesPage() {
             </p>
           </div>
 
-          {isAdmin && (
-            <button
-              onClick={openAdd}
-              className="inline-flex items-center gap-2 bg-[#f99d1c] hover:bg-[#e88f10] text-white text-sm font-bold px-6 py-3.5 rounded-2xl shadow-xl shadow-[#f99d1c]/30 transition-all shrink-0 active:scale-95"
+          <div className="flex items-center gap-3 shrink-0 flex-wrap">
+            <Link
+              href="/organization/settings"
+              className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white text-sm font-bold px-5 py-3.5 rounded-2xl border border-white/15 transition-all shadow-sm active:scale-95"
             >
-              <Plus size={18} />
-              Onboard Company
-            </button>
-          )}
+              <Settings size={18} className="text-[#f99d1c]" />
+              CRM Lead Settings
+            </Link>
+            {isAdmin && (
+              <button
+                onClick={openAdd}
+                className="inline-flex items-center gap-2 bg-[#f99d1c] hover:bg-[#e88f10] text-white text-sm font-bold px-6 py-3.5 rounded-2xl shadow-xl shadow-[#f99d1c]/30 transition-all active:scale-95"
+              >
+                <Plus size={18} />
+                Onboard Company
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="absolute top-0 right-0 w-80 h-80 bg-white/5 rounded-full -translate-y-1/2 translate-x-1/2 blur-2xl pointer-events-none" />
@@ -181,7 +201,8 @@ export default function OrganizationCompaniesPage() {
           <div>
             <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Storage & Database</p>
             <p className="text-2xl font-extrabold text-[#11253e] mt-1">
-              {formattedUsed} {totalCapacityGB > 0 ? (
+              {formattedUsed}{" "}
+              {totalCapacityGB > 0 ? (
                 <span className="text-xs font-semibold text-gray-400">/ {totalCapacityGB} GB Used</span>
               ) : (
                 <span className="text-xs font-semibold text-gray-400">Used</span>
@@ -463,6 +484,8 @@ export default function OrganizationCompaniesPage() {
           </div>
         </div>
       )}
+
+      {/* Embed Code Modal */}
       <EmbedCodeModal
         isOpen={Boolean(embedCompany)}
         onClose={() => setEmbedCompany(null)}
