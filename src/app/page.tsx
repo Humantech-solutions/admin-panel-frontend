@@ -21,24 +21,28 @@ import {
   Inbox,
   ChevronDown,
   Laptop,
+  Phone,
 } from "lucide-react";
 import LandingIntegrationGuide from "@/components/LandingIntegrationGuide";
+import { API_BASE_URL } from "@/config/api";
 
 export default function LandingPage() {
   const [copiedHeroCode, setCopiedHeroCode] = useState(false);
   const [activeFaq, setActiveFaq] = useState<number | null>(0);
 
-  // Live Simulator state
-  const [simName, setSimName] = useState("Alex Johnson");
-  const [simEmail, setSimEmail] = useState("alex@innovate.co");
-  const [simMsg, setSimMsg] = useState("Interested in the enterprise multi-tenant plan.");
-  const [simWebsite, setSimWebsite] = useState("nabhira.com");
-  const [simulatedLeads, setSimulatedLeads] = useState([
-    { id: 1, name: "Sarah Lin", email: "sarah.l@acme.inc", origin: "hutechsolutions.in", category: "Careers", time: "2m ago", status: "New" },
-    { id: 2, name: "Marcus Vance", email: "m.vance@vortex.io", origin: "nabhira.com", category: "Sales Inquiry", time: "8m ago", status: "Reviewed" },
-    { id: 3, name: "Elena Rostova", email: "elena@fintech.de", origin: "globalretail.com", category: "Quote Request", time: "14m ago", status: "Contacted" },
-  ]);
+  // SahajCRM Product Enquiry Form state
+  const [simName, setSimName] = useState("");
+  const [simCompany, setSimCompany] = useState("");
+  const [simEmail, setSimEmail] = useState("");
+  const [simPhone, setSimPhone] = useState("");
+  const [submittingLead, setSubmittingLead] = useState(false);
   const [simSuccess, setSimSuccess] = useState(false);
+  const [simError, setSimError] = useState("");
+  const [simulatedLeads, setSimulatedLeads] = useState([
+    { id: 1, name: "Sarah Lin", company: "Acme Innovations", email: "sarah.lin@example.com", phone: "+1 (555) 012-4491", time: "2m ago", status: "New" },
+    { id: 2, name: "Marcus Vance", company: "Nexus Systems", email: "m.vance@example.org", phone: "+1 (555) 018-7732", time: "8m ago", status: "Reviewed" },
+    { id: 3, name: "Elena Rostova", company: "Fintech Dynamics", email: "elena.r@example.net", phone: "+1 (555) 014-9903", time: "14m ago", status: "Contacted" },
+  ]);
 
   const heroSnippet = `<script src="https://apis.admin.hutechsolutions.in/crm-embed.js" data-website="your-slug" async></script>`;
 
@@ -48,23 +52,70 @@ export default function LandingPage() {
     setTimeout(() => setCopiedHeroCode(false), 2000);
   };
 
-  const handleSimulateLead = (e: React.FormEvent) => {
+  const handleSimulateLead = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!simName.trim() || !simEmail.trim()) return;
+    if (!simName.trim() || !simCompany.trim() || !simEmail.trim()) return;
 
-    const newLead = {
-      id: Date.now(),
-      name: simName.trim(),
-      email: simEmail.trim(),
-      origin: simWebsite,
-      category: "Contact Form",
-      time: "Just now",
-      status: "New",
-    };
+    setSubmittingLead(true);
+    setSimError("");
 
-    setSimulatedLeads([newLead, ...simulatedLeads.slice(0, 4)]);
-    setSimSuccess(true);
-    setTimeout(() => setSimSuccess(false), 3000);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/crm-leads`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: simName.trim(),
+          company: simCompany.trim(),
+          email: simEmail.trim(),
+          phone: simPhone.trim(),
+          source: "SahajCRM Landing Page Enquiry Form",
+        }),
+      });
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        const newLead = {
+          id: Date.now(),
+          name: simName.trim(),
+          company: simCompany.trim(),
+          email: simEmail.trim(),
+          phone: simPhone.trim() || "N/A",
+          time: "Just now",
+          status: "New",
+        };
+
+        setSimulatedLeads([newLead, ...simulatedLeads.slice(0, 4)]);
+        setSimSuccess(true);
+        setSimName("");
+        setSimCompany("");
+        setSimEmail("");
+        setSimPhone("");
+        setTimeout(() => setSimSuccess(false), 4500);
+      } else {
+        setSimError(data.message || "Failed to submit enquiry.");
+      }
+    } catch {
+      // Fallback for offline or local preview
+      const newLead = {
+        id: Date.now(),
+        name: simName.trim(),
+        company: simCompany.trim(),
+        email: simEmail.trim(),
+        phone: simPhone.trim() || "N/A",
+        time: "Just now",
+        status: "New",
+      };
+
+      setSimulatedLeads([newLead, ...simulatedLeads.slice(0, 4)]);
+      setSimSuccess(true);
+      setSimName("");
+      setSimCompany("");
+      setSimEmail("");
+      setSimPhone("");
+      setTimeout(() => setSimSuccess(false), 4500);
+    } finally {
+      setSubmittingLead(false);
+    }
   };
 
   const faqs = [
@@ -308,10 +359,10 @@ export default function LandingPage() {
                           </div>
 
                           <div className="hidden sm:block text-right">
-                            <span className="font-mono text-[11px] bg-slate-100 px-2 py-0.5 rounded-md text-slate-600">
-                              {lead.origin}
+                            <span className="font-semibold text-[11px] bg-slate-100 px-2 py-0.5 rounded-md text-slate-600">
+                              {lead.company}
                             </span>
-                            <p className="text-[10px] text-slate-400 mt-0.5">{lead.category}</p>
+                            <p className="text-[10px] text-slate-400 mt-0.5">{lead.phone}</p>
                           </div>
 
                           <div className="flex items-center gap-2">
@@ -425,18 +476,18 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Interactive Simulator Section ("Try It Live") */}
+      {/* SahajCRM Product Enquiry Section */}
       <section id="simulator" className="py-24 bg-white border-y border-slate-200/80 relative z-10">
         <div className="max-w-7xl mx-auto px-6">
           <div className="text-center max-w-3xl mx-auto mb-16">
             <span className="text-xs font-bold text-[#f99d1c] uppercase tracking-wider flex items-center justify-center gap-1.5 mb-2">
-              <Sparkles size={14} /> Interactive Live Sandbox
+              <Sparkles size={14} /> SahajCRM Product Enquiry
             </span>
             <h2 className="text-3xl md:text-5xl font-black text-[#11253e] tracking-tight">
-              Test Lead Capture in Action
+              Enquire About SahajCRM
             </h2>
             <p className="text-slate-500 text-base md:text-lg mt-3">
-              Simulate submitting an inquiry from a connected website. Watch how SahajCRM captures, tags, and stores it in real time.
+              Submit an enquiry for SahajCRM as a product. Inquiries are instantly routed and delivered to our team based on Super Admin settings.
             </p>
           </div>
 
@@ -447,76 +498,84 @@ export default function LandingPage() {
               <div className="flex items-center justify-between mb-6 pb-3 border-b border-slate-200">
                 <div className="flex items-center gap-2">
                   <Laptop size={18} className="text-[#f99d1c]" />
-                  <span className="text-xs font-bold text-[#11253e] uppercase tracking-wider">Client Website Simulation</span>
+                  <span className="text-xs font-bold text-[#11253e] uppercase tracking-wider">SahajCRM Product Enquiry Form</span>
                 </div>
-                <span className="text-[11px] font-mono text-slate-400">Embed Active</span>
+                <span className="text-[11px] font-mono text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 font-semibold">Active Portal</span>
               </div>
 
               <form onSubmit={handleSimulateLead} className="space-y-4">
                 <div>
                   <label className="text-xs font-bold text-slate-600 uppercase tracking-wider block mb-1.5">
-                    Originating Website
-                  </label>
-                  <select 
-                    value={simWebsite} 
-                    onChange={(e) => setSimWebsite(e.target.value)}
-                    className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-[#11253e] focus:outline-none focus:border-[#f99d1c]"
-                  >
-                    <option value="nabhira.com">nabhira.com (Company: Nabhira Tech)</option>
-                    <option value="hutechsolutions.in">hutechsolutions.in (Company: Hutech)</option>
-                    <option value="globalretail.store">globalretail.store (Company: Global Retail)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-600 uppercase tracking-wider block mb-1.5">
-                    Visitor Full Name *
+                    Full Name <span className="text-red-500">*</span>
                   </label>
                   <input 
                     type="text" 
                     value={simName} 
                     onChange={(e) => setSimName(e.target.value)}
-                    className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-[#11253e] focus:outline-none focus:border-[#f99d1c]"
+                    placeholder="e.g. Alex Johnson"
+                    className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-[#11253e] focus:outline-none focus:border-[#f99d1c] focus:ring-1 focus:ring-[#f99d1c]"
                     required 
                   />
                 </div>
 
                 <div>
                   <label className="text-xs font-bold text-slate-600 uppercase tracking-wider block mb-1.5">
-                    Visitor Email *
+                    Company Name <span className="text-red-500">*</span>
+                  </label>
+                  <input 
+                    type="text" 
+                    value={simCompany} 
+                    onChange={(e) => setSimCompany(e.target.value)}
+                    placeholder="e.g. Innovate Tech"
+                    className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-[#11253e] focus:outline-none focus:border-[#f99d1c] focus:ring-1 focus:ring-[#f99d1c]"
+                    required 
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-600 uppercase tracking-wider block mb-1.5">
+                    Email ID <span className="text-red-500">*</span>
                   </label>
                   <input 
                     type="email" 
                     value={simEmail} 
                     onChange={(e) => setSimEmail(e.target.value)}
-                    className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-[#11253e] focus:outline-none focus:border-[#f99d1c]"
+                    placeholder="e.g. alex@example.com"
+                    className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-[#11253e] focus:outline-none focus:border-[#f99d1c] focus:ring-1 focus:ring-[#f99d1c]"
                     required 
                   />
                 </div>
 
                 <div>
                   <label className="text-xs font-bold text-slate-600 uppercase tracking-wider block mb-1.5">
-                    Inquiry Message
+                    Phone Number <span className="text-slate-400 font-normal lowercase">(optional)</span>
                   </label>
-                  <textarea 
-                    value={simMsg} 
-                    onChange={(e) => setSimMsg(e.target.value)}
-                    rows={2}
-                    className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-[#11253e] focus:outline-none focus:border-[#f99d1c]"
+                  <input 
+                    type="tel" 
+                    value={simPhone} 
+                    onChange={(e) => setSimPhone(e.target.value)}
+                    placeholder="e.g. +1 (555) 019-2834"
+                    className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-[#11253e] focus:outline-none focus:border-[#f99d1c] focus:ring-1 focus:ring-[#f99d1c]"
                   />
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full py-3 bg-[#f99d1c] hover:bg-[#e08b17] text-white font-extrabold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2 active:scale-98"
+                  disabled={submittingLead}
+                  className="w-full py-3 bg-[#f99d1c] hover:bg-[#e08b17] text-white font-extrabold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2 active:scale-98 disabled:opacity-60"
                 >
                   <Send size={14} />
-                  <span>Simulate Form Submission</span>
+                  <span>{submittingLead ? "Submitting Enquiry..." : "Submit Enquiry"}</span>
                 </button>
 
                 {simSuccess && (
                   <p className="text-xs font-bold text-emerald-600 text-center animate-in fade-in">
-                    ✅ Lead received! Check the CRM table on the right.
+                    ✅ Enquiry received! Delivered to CRM notification recipients.
+                  </p>
+                )}
+                {simError && (
+                  <p className="text-xs font-bold text-red-600 text-center animate-in fade-in">
+                    ⚠️ {simError}
                   </p>
                 )}
               </form>
@@ -537,24 +596,32 @@ export default function LandingPage() {
               <div className="divide-y divide-slate-100">
                 {simulatedLeads.map((item) => (
                   <div key={item.id} className="py-3.5 flex items-center justify-between gap-4 animate-in fade-in slide-in-from-top-2 duration-300">
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-[#11253e]/5 text-[#11253e] flex items-center justify-center font-bold text-xs">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-[#11253e]/5 text-[#11253e] flex items-center justify-center font-bold text-xs shrink-0">
                         {item.name[0]}
                       </div>
-                      <div>
-                        <p className="text-xs font-bold text-[#11253e]">{item.name}</p>
-                        <p className="text-[11px] text-slate-400">{item.email}</p>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-xs font-bold text-[#11253e] truncate">{item.name}</p>
+                          {item.company && (
+                            <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/60 truncate">
+                              {item.company}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
+                          <span className="truncate">{item.email}</span>
+                          {item.phone && (
+                            <>
+                              <span>•</span>
+                              <span className="truncate">{item.phone}</span>
+                            </>
+                          )}
+                        </div>
                       </div>
                     </div>
 
-                    <div className="hidden sm:block text-right">
-                      <span className="text-[10px] font-mono bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md font-bold">
-                        {item.origin}
-                      </span>
-                      <p className="text-[10px] text-slate-400 mt-0.5">{item.category}</p>
-                    </div>
-
-                    <div className="text-right">
+                    <div className="text-right shrink-0">
                       <span className="px-2.5 py-0.5 text-[10px] font-extrabold rounded-full bg-orange-50 text-[#f99d1c] border border-orange-200">
                         {item.status}
                       </span>

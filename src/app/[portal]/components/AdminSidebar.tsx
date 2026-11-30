@@ -78,7 +78,14 @@ interface AdminSidebarProps {
   onMobileClose: () => void;
 }
 
-const getSuperAdminNavItems = (role?: string) => { const items = []; if (['superadmin', 'super_user', 'super_editor', 'super_viewer'].includes(role || '')) { items.push({ label: "Companies & Websites", href: "/organization/companies", icon: <Building2 size={20} /> }); } return items; };
+const getSuperAdminNavItems = (role?: string) => {
+  const items = [];
+  if (['superadmin', 'super_user', 'super_editor', 'super_viewer'].includes(role || '')) {
+    items.push({ label: "Companies & Websites", href: "/organization/companies", icon: <Building2 size={20} /> });
+    items.push({ label: "Settings", href: "/organization/settings", icon: <Settings size={20} /> });
+  }
+  return items;
+};
 
 
 
