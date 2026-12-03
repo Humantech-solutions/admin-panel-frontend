@@ -16,7 +16,9 @@ import {
   X,
   FileText,
   Download,
+  Sparkles,
 } from "lucide-react";
+import AIAnalysisPanel from "./AIAnalysisPanel";
 
 interface CareerApplication {
   _id: string;
@@ -44,6 +46,8 @@ function CareerDashboardContent() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedApp, setSelectedApp] = useState<CareerApplication | null>(null);
+
+  const [analysisId, setAnalysisId] = useState<string | null>(null);
 
   const allWebsites = companies.flatMap((c) => (c as any)?.websites || []);
   const matchedWebsite = allWebsites.find(
@@ -97,6 +101,8 @@ function CareerDashboardContent() {
       (app.pageTitle || "").toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  const analysisApp = filteredApps.find((a) => a._id === analysisId);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -127,7 +133,7 @@ function CareerDashboardContent() {
                 <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">Applicant</th>
                 <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">Job Role (Page)</th>
                 <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">Applied Date</th>
-                <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider text-center w-24">Action</th>
+                <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider text-center w-36">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -192,6 +198,14 @@ function CareerDashboardContent() {
                         >
                           <Eye size={18} className="text-[#11253e]" />
                         </button>
+                        <button
+                          onClick={() => setAnalysisId(app._id)}
+                          className="p-2 hover:bg-indigo-50 rounded-lg transition-all"
+                          title="AI Analysis"
+                          aria-label={`AI analysis for ${app.name}`}
+                        >
+                          <Sparkles size={18} className="text-indigo-600" />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -212,6 +226,15 @@ function CareerDashboardContent() {
           </table>
         </div>
       </div>
+
+      {analysisApp && (
+        <AIAnalysisPanel
+          key={analysisApp._id}
+          application={analysisApp}
+          resumeUrl={getResumeUrl(analysisApp.resume)}
+          onClose={() => setAnalysisId(null)}
+        />
+      )}
 
       {/* Detail Modal */}
       {selectedApp && (
