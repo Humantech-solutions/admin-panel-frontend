@@ -18,7 +18,7 @@ export interface AnalysisApplicant {
 }
 
 interface Analysis {
-  job: { slug: string; title: string; url: string };
+  job: { slug: string; title: string; url: string; source?: "recruitpro" | "website" };
   engine: "gemini" | "rules";
   matchScore: number;
   verdict: string;
@@ -184,13 +184,14 @@ export default function AIAnalysisPanel({ application, resumeUrl, onClose }: Pro
   const scheduleInterview = () => {
     if (!analysis?.eligible) return;
     // Sent in the URL fragment so candidate details are not written to server logs.
+    // The timestamp stops the browser reusing an old cached copy of the RecruitPro page.
     const params = new URLSearchParams({ name: application.name, email: application.email, role: analysis.job.title });
     if (analysis.candidate.phone) params.set("phone", analysis.candidate.phone);
     if (analysis.candidate.location) params.set("location", analysis.candidate.location);
     if (analysis.education) params.set("education", analysis.education);
     if (analysis.experienceYears != null) params.set("experience", String(analysis.experienceYears));
     if (resumeUrl) params.set("resume", resumeUrl);
-    window.open(`${RECRUITPRO_URL}/schedule-interview#${params.toString()}`, "_blank", "noopener,noreferrer");
+    window.open(`${RECRUITPRO_URL}/schedule-interview?t=${Date.now()}#${params.toString()}`, "_blank", "noopener,noreferrer");
   };
 
   const years = analysis?.experienceYears;
@@ -271,6 +272,11 @@ export default function AIAnalysisPanel({ application, resumeUrl, onClose }: Pro
                 <option value="" disabled>Select a role</option>
                 {jobOptions.map((j) => <option key={j.slug} value={j.slug}>{j.title}</option>)}
               </select>
+              {analysis && (
+                <p className="mt-2 text-[11px] text-gray-400">
+                  Job text from {analysis.job.source === "recruitpro" ? "RecruitPro" : "the saved website copy (not found in RecruitPro)"}.
+                </p>
+              )}
               {analysis?.autoSelectedJob && (
                 <p className="flex items-start gap-1.5 mt-2 text-[11px] text-amber-700">
                   <Info size={13} className="shrink-0 mt-px" /> Applied from a general page, so the closest opening was picked automatically.
