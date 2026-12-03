@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useParams } from "next/navigation";
 import { useCompanies } from "@/lib/useCompanies";
 import { useAuth } from "@/context/AuthContext";
 import { API_BASE_URL } from "@/config/api";
@@ -35,10 +35,12 @@ function DashboardContent() {
   const { user } = useAuth();
   const { companies, refetch } = useCompanies();
   const searchParams = useSearchParams();
-  const companySlug = searchParams.get("company") || (user as any)?.companySlug || companies[0]?.slug || "";
+  const routeParams = useParams();
+  const portalParam = typeof routeParams?.portal === "string" && !["admin", "organization"].includes(routeParams.portal) ? routeParams.portal : "";
+  const companySlug = searchParams.get("company") || portalParam || (user as any)?.companySlug || companies[0]?.slug || "";
   const website = searchParams.get("website");
 
-  const currentCompany = companies.find((c) => c.slug === companySlug) || companies[0];
+  const currentCompany = companies.find((c) => c.slug === companySlug || c._id === companySlug) || companies[0];
   const companyWebsites = (currentCompany as any)?.websites || [];
 
   // Modal state

@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useParams } from "next/navigation";
 import { API_BASE_URL } from "@/config/api";
 import { useCompanies } from "@/lib/useCompanies";
 import { useAuth } from "@/context/AuthContext";
-import { Mail, Search, Globe, Clock, Building2, CheckCircle2, X } from "lucide-react";
+import { Mail, Search, Globe, Clock, Building2, CheckCircle2, X, Filter } from "lucide-react";
 
 interface Subscription {
   _id: string;
@@ -19,22 +19,26 @@ interface Subscription {
 
 function SubscriptionsDashboardContent() {
   const searchParams = useSearchParams();
+  const routeParams = useParams();
   const { user } = useAuth();
   const { companies } = useCompanies();
 
-  const isSuperAdmin = ["superadmin", "super_editor", "super_viewer"].includes(user?.role || "");
+  const isSuperAdmin = ["superadmin", "super_user", "super_editor", "super_viewer"].includes(user?.role || "");
   const isViewer = user?.role === "super_viewer" || user?.role === "company_viewer" || user?.role === "viewer";
 
-  const urlCompany = searchParams.get("company");
+  const portalParam = typeof routeParams?.portal === "string" && !["admin", "organization"].includes(routeParams.portal)
+    ? routeParams.portal
+    : null;
+  const urlCompany = searchParams.get("company") || portalParam;
   const urlWebsite = searchParams.get("website");
   const urlProject = searchParams.get("project");
 
   const activeCompanySlug = isSuperAdmin
-    ? urlCompany || urlProject || "all"
+    ? urlCompany || (!urlWebsite ? urlProject : null) || "all"
     : (user as any)?.companySlug || urlCompany || "all";
 
-  const isWebsiteContext = Boolean(urlWebsite);
-  const activeWebsiteSlug = urlWebsite || "all";
+  const isWebsiteContext = Boolean(urlWebsite || urlProject);
+  const activeWebsiteSlug = urlWebsite || urlProject || "all";
 
   const [selectedCompany, setSelectedCompany] = useState<string>(activeCompanySlug);
   const [selectedWebsite, setSelectedWebsite] = useState<string>(activeWebsiteSlug);
@@ -42,12 +46,22 @@ function SubscriptionsDashboardContent() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
 
-  const activeCompanyDoc = companies.find((c) => c.slug === selectedCompany);
+  useEffect(() => {
+    setSelectedCompany(activeCompanySlug);
+  }, [activeCompanySlug]);
+
+  useEffect(() => {
+    setSelectedWebsite(activeWebsiteSlug);
+  }, [activeWebsiteSlug]);
+
+  const activeCompanyDoc = companies.find((c) => c.slug === selectedCompany || c._id === selectedCompany);
   const activeCompanyWebsites = (activeCompanyDoc as any)?.websites || [];
-  const matchedWebsiteDoc = activeCompanyWebsites.find(
-    (w: any) => w.slug === urlWebsite || w._id === urlWebsite
-  );
-  const websiteDisplayName = matchedWebsiteDoc?.name || urlWebsite;
+  const allWebsites = companies.flatMap((c) => (c as any)?.websites || []);
+  const targetWebsiteKey = urlWebsite || urlProject;
+  const matchedWebsiteDoc =
+    activeCompanyWebsites.find((w: any) => w.slug === targetWebsiteKey || w._id === targetWebsiteKey || w.name === targetWebsiteKey) ||
+    allWebsites.find((w: any) => w.slug === targetWebsiteKey || w._id === targetWebsiteKey || w.name === targetWebsiteKey);
+  const websiteDisplayName = matchedWebsiteDoc?.name || targetWebsiteKey;
 
   const fetchSubscriptions = async () => {
     setLoading(true);
@@ -84,7 +98,7 @@ function SubscriptionsDashboardContent() {
   }, [selectedCompany, selectedWebsite]);
 
   const filteredSubscriptions = subscriptions.filter(
-    (item) => item.email.toLowerCase().includes(searchTerm.toLowerCase())
+    (item) => (item.email || "").toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   return (
@@ -101,7 +115,46 @@ function SubscriptionsDashboardContent() {
           <p className="text-gray-500 mt-1">Manage newsletter subscribers</p>
         </div>
 
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {isSuperAdmin && !isWebsiteContext && (
+            <div className="relative flex items-center">
+              <Filter size={15} className="absolute left-3 text-gray-400 pointer-events-none" />
+              <select
+                value={selectedCompany}
+                onChange={(e) => {
+                  setSelectedCompany(e.target.value);
+                  setSelectedWebsite("all");
+                }}
+                className="pl-8 pr-8 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold text-[#11253e] focus:outline-none focus:border-[#f99d1c] shadow-xs cursor-pointer"
+              >
+                <option value="all">🏢 All Organizations ({companies.length})</option>
+                {companies.map((comp) => (
+                  <option key={comp._id} value={comp.slug}>
+                    {comp.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {!isWebsiteContext && selectedCompany !== "all" && activeCompanyWebsites.length > 1 && (
+            <div className="relative flex items-center">
+              <Globe size={15} className="absolute left-3 text-gray-400 pointer-events-none" />
+              <select
+                value={selectedWebsite}
+                onChange={(e) => setSelectedWebsite(e.target.value)}
+                className="pl-8 pr-8 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold text-[#11253e] focus:outline-none focus:border-[#f99d1c] shadow-xs cursor-pointer"
+              >
+                <option value="all">🌐 All Websites ({activeCompanyWebsites.length})</option>
+                {activeCompanyWebsites.map((site: any) => (
+                  <option key={site._id || site.slug} value={site.slug || site._id}>
+                    {site.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
             <input

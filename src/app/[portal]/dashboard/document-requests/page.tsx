@@ -1,14 +1,18 @@
 "use client";
 
 import React, { useState, useEffect, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useParams } from "next/navigation";
 import { Search, Loader2, FileText, Calendar, Mail, User, Phone, Download, Eye, X, MessageSquare, Clock, Globe, ExternalLink, CheckCircle2 } from "lucide-react";
 import { API_BASE_URL } from "@/config/api";
 
 function DocumentRequestsContent() {
   const searchParams = useSearchParams();
-  const company = searchParams.get("company");
-  const website = searchParams.get("website");
+  const routeParams = useParams();
+  const portalParam = typeof routeParams?.portal === "string" && !["admin", "organization"].includes(routeParams.portal)
+    ? routeParams.portal
+    : null;
+  const company = searchParams.get("company") || portalParam;
+  const website = searchParams.get("website") || searchParams.get("project");
 
   const [requests, setRequests] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState("");

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useParams } from "next/navigation";
 import { MessageCircle, User, Globe, Search, Calendar, Clock, X, Phone, Mail,
   Eye,
 } from "lucide-react";
@@ -18,8 +18,12 @@ interface ChatQuery {
 
 function ChatQueriesContent() {
   const searchParams = useSearchParams();
-  const company = searchParams.get("company");
-  const website = searchParams.get("website");
+  const routeParams = useParams();
+  const portalParam = typeof routeParams?.portal === "string" && !["admin", "organization"].includes(routeParams.portal)
+    ? routeParams.portal
+    : null;
+  const company = searchParams.get("company") || portalParam;
+  const website = searchParams.get("website") || searchParams.get("project");
 
   const [queries, setQueries] = useState<ChatQuery[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,8 +58,8 @@ function ChatQueriesContent() {
   }, [company, website]);
 
   const filteredQueries = queries.filter((item) =>
-    item.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    item.query.toLowerCase().includes(searchTerm.toLowerCase())
+    (item.email || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (item.query || "").toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   return (

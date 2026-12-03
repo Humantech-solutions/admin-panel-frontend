@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useParams } from "next/navigation";
 import { API_BASE_URL } from "@/config/api";
+import { useCompanies } from "@/lib/useCompanies";
+import { useAuth } from "@/context/AuthContext";
 import {
   Briefcase,
   Mail,
@@ -29,13 +31,25 @@ interface CareerApplication {
 
 function CareerDashboardContent() {
   const searchParams = useSearchParams();
-  const companyFilter = searchParams.get("company");
-  const websiteFilter = searchParams.get("website");
+  const routeParams = useParams();
+  const { user } = useAuth();
+  const { companies } = useCompanies();
+  const portalParam = typeof routeParams?.portal === "string" && !["admin", "organization"].includes(routeParams.portal)
+    ? routeParams.portal
+    : null;
+  const companyFilter = searchParams.get("company") || portalParam || (user as any)?.companySlug;
+  const websiteFilter = searchParams.get("website") || searchParams.get("project");
 
   const [applications, setApplications] = useState<CareerApplication[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedApp, setSelectedApp] = useState<CareerApplication | null>(null);
+
+  const allWebsites = companies.flatMap((c) => (c as any)?.websites || []);
+  const matchedWebsite = allWebsites.find(
+    (w: any) => w.slug === websiteFilter || w._id === websiteFilter || w.name === websiteFilter
+  );
+  const websiteDisplayName = matchedWebsite?.name || websiteFilter;
 
   // Helper to resolve clean resume URL
   const getResumeUrl = (resume?: string) => {
@@ -48,6 +62,7 @@ function CareerDashboardContent() {
   };
 
   const fetchApplications = async () => {
+    setLoading(true);
     try {
       const token = sessionStorage.getItem("adminToken");
       const params = new URLSearchParams();
@@ -77,9 +92,9 @@ function CareerDashboardContent() {
 
   const filteredApps = applications.filter(
     (app) =>
-      app.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      app.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      app.pageTitle.toLowerCase().includes(searchTerm.toLowerCase())
+      (app.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (app.email || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (app.pageTitle || "").toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   return (
@@ -87,7 +102,7 @@ function CareerDashboardContent() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-[#11253e]">
-            {websiteFilter ? websiteFilter.charAt(0).toUpperCase() + websiteFilter.slice(1) : "All"} - Career Applications
+            {websiteDisplayName || "All"} - Career Applications
           </h1>
           <p className="text-gray-500 text-sm mt-1">Manage and review candidates who applied through the website.</p>
         </div>
