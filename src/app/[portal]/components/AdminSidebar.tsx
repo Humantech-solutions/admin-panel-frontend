@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams, useParams } from "next/navigation";
 import footerLogo from "@/assets/footer.png";
 import {
   ChevronDown,
@@ -93,6 +93,7 @@ const getSuperAdminNavItems = (role?: string) => {
 export function AdminSidebar({ isOpen, onToggle, isMobileOpen, onMobileClose }: AdminSidebarProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const routeParams = useParams();
   const [expandedItems, setExpandedItems] = useState<string[]>(["Contact Form"]);
   const [mounted, setMounted] = useState(false);
 
@@ -105,12 +106,15 @@ export function AdminSidebar({ isOpen, onToggle, isMobileOpen, onMobileClose }: 
 
   const isSuperAdmin = (mounted && ["superadmin", "super_user", "super_editor", "super_viewer"].includes(user?.role || "")) || pathname.startsWith("/organization");
 
-  const currentCompanySlug = searchParams.get("company") || (user as any)?.companySlug || companies[0]?.slug || "";
+  const portalParam = typeof routeParams?.portal === "string" && !["admin", "organization"].includes(routeParams.portal)
+    ? routeParams.portal
+    : "";
+  const currentCompanySlug = searchParams.get("company") || portalParam || (user as any)?.companySlug || companies[0]?.slug || "";
   const currentWebsite = searchParams.get("website");
 
   const showLogsView = Boolean(currentWebsite);
 
-  const currentCompany = companies.find((c) => c.slug === currentCompanySlug) ?? companies[0];
+  const currentCompany = companies.find((c) => c.slug === currentCompanySlug || c._id === currentCompanySlug) ?? companies[0];
 
   const config = isSuperAdmin
     ? { logo: "Product Owner", name: "Product Owner", sub: "Super Admin Master" }

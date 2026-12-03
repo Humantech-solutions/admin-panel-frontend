@@ -75,7 +75,7 @@ export default function AdminLoginPage() {
   };
 
   const redirectUser = (u: any) => {
-    if (["superadmin", "super_editor", "super_viewer"].includes(u?.role)) {
+    if (["superadmin", "super_user", "super_editor", "super_viewer"].includes(u?.role)) {
       window.location.href = "/organization/companies";
     } else {
       const companySlug = u?.companySlug;
@@ -117,8 +117,12 @@ export default function AdminLoginPage() {
         setPendingUser(null); // Wait for MFA later
       } else if (result.mfaRequired || result.mfaSetupRequired) {
         setMfaStep("otp");
+        setMfaTab("app");
+        setEmailOtpSent(false);
+        setResetQrSuccess(false);
+        setOtp("");
         setMfaToken(result.mfaToken || "");
-        setQrCodeUrl(result.qrCodeUrl || "");
+        setQrCodeUrl(result.mfaSetupRequired ? (result.qrCodeUrl || "") : "");
         setMfaMessage(result.message || "");
       } else {
         checkNextStep(result.user);
@@ -185,6 +189,10 @@ export default function AdminLoginPage() {
       const data = await res.json();
       if (data.success) {
         if (data.mfaSetupRequired) {
+          setMfaTab("app");
+          setEmailOtpSent(false);
+          setResetQrSuccess(false);
+          setOtp("");
           setQrCodeUrl(data.qrCodeUrl || "");
           setMfaToken(data.mfaToken || mfaToken);
           setMfaStep("otp");
@@ -703,6 +711,10 @@ const handleNextSlide = () => {
                   type="button"
                   onClick={() => {
                     setMfaStep("login");
+                    setMfaTab("app");
+                    setQrCodeUrl("");
+                    setEmailOtpSent(false);
+                    setResetQrSuccess(false);
                     setError("");
                     setOtp("");
                   }}

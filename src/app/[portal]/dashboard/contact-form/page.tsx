@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useParams } from "next/navigation";
 import { API_BASE_URL } from "@/config/api";
 import { useCompanies } from "@/lib/useCompanies";
 import { useAuth } from "@/context/AuthContext";
@@ -45,24 +45,28 @@ interface ContactInquiry {
 
 function ContactDashboardContent() {
   const searchParams = useSearchParams();
+  const routeParams = useParams();
   const { user } = useAuth();
   const { companies } = useCompanies();
 
-  const isSuperAdmin = ["superadmin", "super_editor", "super_viewer"].includes(user?.role || "");
+  const isSuperAdmin = ["superadmin", "super_user", "super_editor", "super_viewer"].includes(user?.role || "");
   const isViewer = user?.role === "super_viewer" || user?.role === "company_viewer" || user?.role === "viewer";
 
+  const portalParam = typeof routeParams?.portal === "string" && !["admin", "organization"].includes(routeParams.portal)
+    ? routeParams.portal
+    : null;
   const categoryFilter = searchParams.get("category");
-  const urlCompany = searchParams.get("company");
+  const urlCompany = searchParams.get("company") || portalParam;
   const urlWebsite = searchParams.get("website");
   const urlProject = searchParams.get("project");
 
   // Non-superadmin users are locked to their own company slug
   const activeCompanySlug = isSuperAdmin
-    ? urlCompany || urlProject || "all"
+    ? urlCompany || (!urlWebsite ? urlProject : null) || "all"
     : (user as any)?.companySlug || urlCompany || "all";
 
-  const isWebsiteContext = Boolean(urlWebsite);
-  const activeWebsiteSlug = urlWebsite || "all";
+  const isWebsiteContext = Boolean(urlWebsite || urlProject);
+  const activeWebsiteSlug = urlWebsite || urlProject || "all";
 
   const [selectedCompany, setSelectedCompany] = useState<string>(activeCompanySlug);
   const [selectedWebsite, setSelectedWebsite] = useState<string>(activeWebsiteSlug);
@@ -71,13 +75,23 @@ function ContactDashboardContent() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedInquiry, setSelectedInquiry] = useState<ContactInquiry | null>(null);
 
+  useEffect(() => {
+    setSelectedCompany(activeCompanySlug);
+  }, [activeCompanySlug]);
+
+  useEffect(() => {
+    setSelectedWebsite(activeWebsiteSlug);
+  }, [activeWebsiteSlug]);
+
   // Active Company & Website document resolution
-  const activeCompanyDoc = companies.find((c) => c.slug === selectedCompany);
+  const activeCompanyDoc = companies.find((c) => c.slug === selectedCompany || c._id === selectedCompany);
   const activeCompanyWebsites = (activeCompanyDoc as any)?.websites || [];
-  const matchedWebsiteDoc = activeCompanyWebsites.find(
-    (w: any) => w.slug === urlWebsite || w._id === urlWebsite
-  );
-  const websiteDisplayName = matchedWebsiteDoc?.name || urlWebsite;
+  const allWebsites = companies.flatMap((c) => (c as any)?.websites || []);
+  const targetWebsiteKey = urlWebsite || urlProject;
+  const matchedWebsiteDoc =
+    activeCompanyWebsites.find((w: any) => w.slug === targetWebsiteKey || w._id === targetWebsiteKey || w.name === targetWebsiteKey) ||
+    allWebsites.find((w: any) => w.slug === targetWebsiteKey || w._id === targetWebsiteKey || w.name === targetWebsiteKey);
+  const websiteDisplayName = matchedWebsiteDoc?.name || targetWebsiteKey;
 
   // Helper to extract clean resume URL from inquiry object or message
   const getResumeUrl = (inquiry: ContactInquiry | null | undefined): string | null => {
@@ -139,9 +153,9 @@ function ContactDashboardContent() {
 
   const filteredInquiries = inquiries.filter(
     (item) =>
-      item.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.subject.toLowerCase().includes(searchTerm.toLowerCase())
+      (item.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (item.email || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (item.subject || "").toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const updateStatus = async (id: string, newStatus: string) => {

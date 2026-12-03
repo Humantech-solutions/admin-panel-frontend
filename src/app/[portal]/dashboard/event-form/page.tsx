@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useParams } from "next/navigation";
 import { API_BASE_URL } from "@/config/api";
 import { useCompanies } from "@/lib/useCompanies";
 import { useAuth } from "@/context/AuthContext";
@@ -39,21 +39,25 @@ interface EventRegistration {
 
 function EventDashboardContent() {
   const searchParams = useSearchParams();
+  const routeParams = useParams();
   const { user } = useAuth();
   const { companies } = useCompanies();
 
-  const isSuperAdmin = ["superadmin", "super_editor", "super_viewer"].includes(user?.role || "");
+  const isSuperAdmin = ["superadmin", "super_user", "super_editor", "super_viewer"].includes(user?.role || "");
 
-  const urlCompany = searchParams.get("company");
+  const portalParam = typeof routeParams?.portal === "string" && !["admin", "organization"].includes(routeParams.portal)
+    ? routeParams.portal
+    : null;
+  const urlCompany = searchParams.get("company") || portalParam;
   const urlWebsite = searchParams.get("website");
   const urlProject = searchParams.get("project");
 
   const activeCompanySlug = isSuperAdmin
-    ? urlCompany || urlProject || "all"
+    ? urlCompany || (!urlWebsite ? urlProject : null) || "all"
     : (user as any)?.companySlug || urlCompany || "all";
 
-  const isWebsiteContext = Boolean(urlWebsite);
-  const activeWebsiteSlug = urlWebsite || "all";
+  const isWebsiteContext = Boolean(urlWebsite || urlProject);
+  const activeWebsiteSlug = urlWebsite || urlProject || "all";
 
   const [selectedCompany, setSelectedCompany] = useState<string>(activeCompanySlug);
   const [selectedWebsite, setSelectedWebsite] = useState<string>(activeWebsiteSlug);
@@ -62,12 +66,22 @@ function EventDashboardContent() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedReg, setSelectedReg] = useState<EventRegistration | null>(null);
 
-  const activeCompanyDoc = companies.find((c) => c.slug === selectedCompany);
+  useEffect(() => {
+    setSelectedCompany(activeCompanySlug);
+  }, [activeCompanySlug]);
+
+  useEffect(() => {
+    setSelectedWebsite(activeWebsiteSlug);
+  }, [activeWebsiteSlug]);
+
+  const activeCompanyDoc = companies.find((c) => c.slug === selectedCompany || c._id === selectedCompany);
   const activeCompanyWebsites = (activeCompanyDoc as any)?.websites || [];
-  const matchedWebsiteDoc = activeCompanyWebsites.find(
-    (w: any) => w.slug === urlWebsite || w._id === urlWebsite
-  );
-  const websiteDisplayName = matchedWebsiteDoc?.name || urlWebsite;
+  const allWebsites = companies.flatMap((c) => (c as any)?.websites || []);
+  const targetWebsiteKey = urlWebsite || urlProject;
+  const matchedWebsiteDoc =
+    activeCompanyWebsites.find((w: any) => w.slug === targetWebsiteKey || w._id === targetWebsiteKey || w.name === targetWebsiteKey) ||
+    allWebsites.find((w: any) => w.slug === targetWebsiteKey || w._id === targetWebsiteKey || w.name === targetWebsiteKey);
+  const websiteDisplayName = matchedWebsiteDoc?.name || targetWebsiteKey;
 
   const fetchRegistrations = async () => {
     setLoading(true);
@@ -103,11 +117,11 @@ function EventDashboardContent() {
   }, [selectedCompany, selectedWebsite]);
 
   const filteredRegistrations = registrations.filter(reg => 
-    reg.firstName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    reg.lastName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    reg.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    reg.eventTitle.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    reg.company.toLowerCase().includes(searchTerm.toLowerCase())
+    (reg.firstName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (reg.lastName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (reg.email || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (reg.eventTitle || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (reg.company || "").toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   return (
