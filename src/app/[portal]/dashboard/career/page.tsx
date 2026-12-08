@@ -8,14 +8,10 @@ import { useAuth } from "@/context/AuthContext";
 import {
   Briefcase,
   Mail,
-  Linkedin,
   ExternalLink,
-  Eye,
   Search,
   Calendar,
-  X,
   FileText,
-  Download,
   Sparkles,
 } from "lucide-react";
 import AIAnalysisPanel from "./AIAnalysisPanel";
@@ -45,7 +41,6 @@ function CareerDashboardContent() {
   const [applications, setApplications] = useState<CareerApplication[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
-  const [selectedApp, setSelectedApp] = useState<CareerApplication | null>(null);
 
   const [analysisId, setAnalysisId] = useState<string | null>(null);
 
@@ -227,125 +222,6 @@ function CareerDashboardContent() {
           resumeUrl={getResumeUrl(analysisApp.resume)}
           onClose={() => setAnalysisId(null)}
         />
-      )}
-
-      {/* Detail Modal */}
-      {selectedApp && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#11253e]/60 backdrop-blur-sm transition-all">
-          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in duration-200">
-            <div className="px-8 py-6 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-[#f99d1c] rounded-2xl flex items-center justify-center text-white">
-                  <FileText size={20} />
-                </div>
-                <div>
-                  <h2 className="font-bold text-[#11253e]">Application Details</h2>
-                  <p className="text-[10px] text-gray-500 uppercase tracking-wider font-bold">Ref: {selectedApp._id.slice(-6).toUpperCase()}</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setSelectedApp(null)}
-                className="p-2 hover:bg-gray-100 rounded-xl transition-all text-gray-400 hover:text-[#11253e]"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <div className="p-8 space-y-8">
-              <div className="grid grid-cols-2 gap-8">
-                <div className="space-y-1">
-                  <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Full Name</p>
-                  <p className="text-[#11253e] font-bold">{selectedApp.name}</p>
-                </div>
-                <div className="space-y-1">
-                  <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Email Address</p>
-                  <a
-                    href={`mailto:${selectedApp.email}`}
-                    className="text-[#11253e] hover:text-[#f99d1c] hover:underline font-medium block break-all transition-colors"
-                    title={`Email ${selectedApp.email}`}
-                  >
-                    {selectedApp.email}
-                  </a>
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">LinkedIn Profile</p>
-                <a
-                  href={selectedApp.linkedin?.startsWith("http") ? selectedApp.linkedin : `https://${selectedApp.linkedin}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[#0a66c2] hover:text-[#f99d1c] font-medium flex items-center gap-2 hover:underline break-all transition-colors"
-                >
-                  <Linkedin size={16} className="shrink-0" /> Open LinkedIn Profile <ExternalLink size={14} className="shrink-0" />
-                </a>
-              </div>
-
-              {getResumeUrl(selectedApp.resume) && (
-                <div className="space-y-2">
-                  <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Resume / CV</p>
-                  <div className="p-4 rounded-2xl bg-gray-50 border border-gray-100 flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-[#f99d1c] flex items-center justify-center text-[#11253e] shrink-0">
-                        <FileText size={20} />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#11253e]">Attached Document</p>
-                        <p className="text-[10px] text-gray-500 font-mono truncate">
-                          {selectedApp.resume?.split("/").pop()}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <a
-                        href={getResumeUrl(selectedApp.resume)!}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-1.5 px-3.5 py-2 bg-[#f99d1c] hover:bg-[#e58b0f] text-[#11253e] font-bold text-xs rounded-xl transition-all shadow-sm"
-                        title="View Resume in Browser"
-                      >
-                        <Eye size={13} /> View <ExternalLink size={11} />
-                      </a>
-                      <a
-                        href={getResumeUrl(selectedApp.resume)!}
-                        download
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-gray-100 text-[#11253e] font-medium text-xs rounded-xl transition-all border border-gray-200"
-                        title="Download Resume"
-                      >
-                        <Download size={13} /> Download
-                      </a>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              <div className="bg-[#f8f9fa] rounded-2xl p-6 border border-gray-100 space-y-4">
-                <div className="space-y-1">
-                  <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Job Role Context</p>
-                  <p className="text-[#11253e] font-bold text-sm leading-snug">{selectedApp.pageTitle}</p>
-                </div>
-                <div className="space-y-1">
-                  <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Application Source URL</p>
-                  <a
-                    href={selectedApp.pageUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[#f99d1c] text-[11px] break-all font-mono hover:underline flex items-center gap-1"
-                  >
-                    {selectedApp.pageUrl} <ExternalLink size={10} />
-                  </a>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-4 text-[11px] text-gray-400 font-medium">
-                <span className="flex items-center gap-1.5"><Calendar size={14} /> Applied on {new Date(selectedApp.appliedAt).toLocaleString()}</span>
-                <span className="bg-green-50 text-green-600 px-3 py-1 rounded-full font-bold uppercase tracking-widest">New</span>
-              </div>
-            </div>
-          </div>
-        </div>
       )}
     </div>
   );
