@@ -192,13 +192,6 @@ function CareerDashboardContent() {
                           </a>
                         )}
                         <button
-                          onClick={() => setSelectedApp(app)}
-                          className="p-2 text-gray-400 hover:text-[#f99d1c] hover:bg-[#f99d1c]/10 rounded-lg transition-all"
-                          title="View Details"
-                        >
-                          <Eye size={18} className="text-[#11253e]" />
-                        </button>
-                        <button
                           onClick={() => setAnalysisId(app._id)}
                           className="p-2 hover:bg-indigo-50 rounded-lg transition-all"
                           title="AI Analysis"
