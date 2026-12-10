@@ -49,7 +49,7 @@
     "input-otp": "^1.4.2",
     "lucide-react": "^0.475.0",
     "motion": "^12.34.3",
-    "next": "15.1.6",
+    "next": "^15.5.29",
     "next-themes": "^0.4.6",
     "react": "19.0.0",
     "react-day-picker": "^9.13.2",
@@ -74,8 +74,13 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "15.1.6",
+    "eslint-config-next": "^15.5.29",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "overrides": {
+    "brace-expansion": "1.1.22",
+    "postcss": "8.5.34",
+    "postcss-selector-parser": "6.1.5"
   }
 }
