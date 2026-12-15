@@ -271,7 +271,8 @@ export default function InquiryAnalytics({
         shortName: "Contact",
         icon: Mail,
         new: rawContacts.length > 0 ? rawContacts.filter((c) => (c.status || "New").toLowerCase() === "new").length : 0,
-        contacted: rawContacts.length > 0 ? rawContacts.filter((c) => (c.status || "").toLowerCase() === "contacted").length : 0,
+        // Followup is still in progress, so it counts with Contacted
+        contacted: rawContacts.length > 0 ? rawContacts.filter((c) => ["contacted", "followup"].includes((c.status || "").toLowerCase())).length : 0,
         closed: rawContacts.length > 0 ? rawContacts.filter((c) => (c.status || "").toLowerCase() === "closed").length : 0,
         total: counts.contact,
         color: "#3b82f6", // Sapphire Blue
@@ -343,7 +344,7 @@ export default function InquiryAnalytics({
         const cat = c.category || "Contact";
         const st = (c.status || "New").toLowerCase();
         if (!baseCats[cat]) baseCats[cat] = { new: 0, contacted: 0, closed: 0 };
-        if (st === "contacted") baseCats[cat].contacted += 1;
+        if (st === "contacted" || st === "followup") baseCats[cat].contacted += 1;
         else if (st === "closed") baseCats[cat].closed += 1;
         else baseCats[cat].new += 1;
       });

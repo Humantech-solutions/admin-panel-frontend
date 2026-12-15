@@ -43,6 +43,15 @@ interface ContactInquiry {
   linkedin?: string;
 }
 
+const STATUSES = ["New", "Contacted", "Followup", "Closed"];
+
+const STATUS_STYLES: Record<string, string> = {
+  New: "bg-blue-50 text-blue-600",
+  Contacted: "bg-amber-50 text-amber-600",
+  Followup: "bg-orange-50 text-orange-600",
+  Closed: "bg-emerald-50 text-emerald-600",
+};
+
 function ContactDashboardContent() {
   const searchParams = useSearchParams();
   const routeParams = useParams();
@@ -259,15 +268,16 @@ function ContactDashboardContent() {
               <tr className="bg-gray-50/50 border-b border-gray-100">
                 <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">Inquiry</th>
                 <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">Source Context</th>
-                <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">Category</th>
                 <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
+                <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">Category</th>
+                <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider">Date</th>
                 <th className="px-6 py-4 text-xs font-bold text-gray-500 uppercase tracking-wider text-center w-24">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-6 py-12 text-center text-gray-400">
+                  <td colSpan={6} className="px-6 py-12 text-center text-gray-400">
                     Loading inquiries...
                   </td>
                 </tr>
@@ -300,6 +310,15 @@ function ContactDashboardContent() {
                           </span>
                         )}
                       </div>
+                    </td>
+                    <td className="px-6 py-4">
+                      <span
+                        className={`text-[10px] font-bold px-2 py-1 rounded-md uppercase tracking-wider ${
+                          STATUS_STYLES[item.status || "New"] || "bg-gray-100 text-gray-600"
+                        }`}
+                      >
+                        {item.status || "New"}
+                      </span>
                     </td>
                     <td className="px-6 py-4">
                       <span
@@ -350,7 +369,7 @@ function ContactDashboardContent() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={5} className="px-6 py-16 text-center">
+                  <td colSpan={6} className="px-6 py-16 text-center">
                     <div className="flex flex-col items-center">
                       <div className="w-12 h-12 bg-gray-50 rounded-xl flex items-center justify-center mb-3">
                         <MessageSquare className="text-gray-300" size={24} />
@@ -529,13 +548,13 @@ function ContactDashboardContent() {
                 {!isViewer && (
                   <div className="pt-4 border-t border-gray-100">
                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3">Action Status</p>
-                    <div className="flex gap-2">
-                      {["New", "Contacted", "Closed"].map((st) => (
+                    <div className="grid grid-cols-2 gap-3">
+                      {STATUSES.map((st) => (
                         <button
                           key={st}
                           onClick={() => updateStatus(selectedInquiry._id, st)}
-                          className={`text-[10px] font-bold px-3 py-1.5 rounded-lg border transition-all ${
-                            selectedInquiry.status === st
+                          className={`text-[11px] font-bold px-3 py-2 rounded-lg border transition-all ${
+                            (selectedInquiry.status || "New") === st
                               ? "bg-[#11253e] text-white border-[#11253e]"
                               : "bg-white text-gray-400 border-gray-100 hover:border-[#f99d1c] hover:text-[#f99d1c]"
                           }`}
@@ -561,7 +580,7 @@ function ContactDashboardContent() {
 
                   <div>
                     <h4 className="text-[10px] font-bold text-white/40 uppercase tracking-[0.2em] mb-3">Inquiry Message</h4>
-                    <p className="text-white/80 font-light leading-relaxed text-sm whitespace-pre-wrap italic bg-white/5 p-4 rounded-xl border border-white/10">
+                    <p className="text-white/80 font-light leading-relaxed text-sm whitespace-pre-wrap break-words italic bg-white/5 p-4 rounded-xl border border-white/10 max-h-[32vh] overflow-y-auto custom-scrollbar">
                       {(() => {
                         const rawMsg = selectedInquiry.message || "";
                         if (rawMsg.trim().startsWith("Resume: /uploads/") || rawMsg.trim().startsWith("/uploads/resumes/")) {
