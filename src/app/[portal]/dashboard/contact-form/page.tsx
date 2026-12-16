@@ -5,6 +5,7 @@ import { useSearchParams, useParams } from "next/navigation";
 import { API_BASE_URL } from "@/config/api";
 import { useCompanies } from "@/lib/useCompanies";
 import { useAuth } from "@/context/AuthContext";
+import SendEmailModal from "@/components/SendEmailModal";
 import {
   MessageSquare,
   Mail,
@@ -83,6 +84,7 @@ function ContactDashboardContent() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedInquiry, setSelectedInquiry] = useState<ContactInquiry | null>(null);
+  const [emailTarget, setEmailTarget] = useState<ContactInquiry | null>(null);
 
   useEffect(() => {
     setSelectedCompany(activeCompanySlug);
@@ -185,6 +187,14 @@ function ContactDashboardContent() {
     } catch (error) {
       console.error("Update error:", error);
     }
+  };
+
+  // Editors get the in-app compose window; viewers keep the plain mailto link
+  const openCompose = (e: React.MouseEvent, inquiry: ContactInquiry) => {
+    e.stopPropagation();
+    if (isViewer) return;
+    e.preventDefault();
+    setEmailTarget(inquiry);
   };
 
   return (
@@ -292,7 +302,7 @@ function ContactDashboardContent() {
                           href={`mailto:${item.email}`}
                           className="text-[11px] text-gray-400 hover:text-[#f99d1c] hover:underline flex items-center gap-1 mt-0.5 truncate max-w-[180px] transition-colors"
                           title={`Email ${item.email}`}
-                          onClick={(e) => e.stopPropagation()}
+                          onClick={(e) => openCompose(e, item)}
                         >
                           <Mail size={10} className="shrink-0" /> {item.email}
                         </a>
@@ -444,6 +454,7 @@ function ContactDashboardContent() {
                         href={`mailto:${selectedInquiry.email}`}
                         className="text-[#11253e] hover:text-[#f99d1c] font-medium text-sm hover:underline break-all block transition-colors"
                         title={`Email ${selectedInquiry.email}`}
+                        onClick={(e) => openCompose(e, selectedInquiry)}
                       >
                         {selectedInquiry.email}
                       </a>
@@ -644,6 +655,14 @@ function ContactDashboardContent() {
             </div>
           </div>
         </div>
+      )}
+
+      {emailTarget && (
+        <SendEmailModal
+          recipient={emailTarget}
+          companyName={emailTarget.companyId?.name}
+          onClose={() => setEmailTarget(null)}
+        />
       )}
     </div>
   );
