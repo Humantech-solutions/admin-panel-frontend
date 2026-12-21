@@ -42,16 +42,44 @@ interface ContactInquiry {
   project?: string;
   resume?: string;
   linkedin?: string;
+  isSalesLead?: boolean;
+  salesRepName?: string;
+  salesRepEmail?: string;
 }
 
 const STATUSES = ["New", "Contacted", "Followup", "Closed"];
+const SALES_LEAD_STATUSES = [
+  "New",
+  "Contacted",
+  "Interested",
+  "Follow-up Required",
+  "Proposal Sent",
+  "Negotiation",
+  "Converted",
+  "Not Converted",
+];
 
 const STATUS_STYLES: Record<string, string> = {
   New: "bg-blue-50 text-blue-600",
   Contacted: "bg-amber-50 text-amber-600",
   Followup: "bg-orange-50 text-orange-600",
   Closed: "bg-emerald-50 text-emerald-600",
+  Interested: "bg-amber-50 text-amber-700",
+  "Follow-up Required": "bg-orange-50 text-orange-700",
+  "Proposal Sent": "bg-purple-50 text-purple-700",
+  Negotiation: "bg-pink-50 text-pink-700",
+  Converted: "bg-emerald-50 text-emerald-700",
+  "Not Converted": "bg-rose-50 text-rose-700",
 };
+
+function getSafePathname(rawUrl?: string): string {
+  if (!rawUrl) return "";
+  try {
+    return new URL(rawUrl.startsWith("http") ? rawUrl : `https://${rawUrl}`).pathname;
+  } catch {
+    return rawUrl;
+  }
+}
 
 function ContactDashboardContent() {
   const searchParams = useSearchParams();
@@ -169,10 +197,13 @@ function ContactDashboardContent() {
       (item.subject || "").toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const updateStatus = async (id: string, newStatus: string) => {
+  const updateStatus = async (id: string, newStatus: string, isSalesLead?: boolean) => {
     try {
       const token = sessionStorage.getItem("adminToken");
-      await fetch(`${API_BASE_URL}/api/contact/${id}/status`, {
+      const endpoint = isSalesLead
+        ? `${API_BASE_URL}/api/sales-leads/${id}/status`
+        : `${API_BASE_URL}/api/contact/${id}/status`;
+      await fetch(endpoint, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -314,11 +345,15 @@ function ContactDashboardContent() {
                         <span className="text-xs text-[#11253e] font-bold truncate transition-all" title={item.pageTitle}>
                           {item.pageTitle || "Quick Contact"}
                         </span>
-                        {item.pageUrl && (
-                          <span className="text-[10px] text-gray-400 font-mono truncate hover:text-[#f99d1c] transition-colors" title={item.pageUrl}>
-                            {new URL(item.pageUrl).pathname}
+                        {item.isSalesLead && item.salesRepName ? (
+                          <span className="text-[11px] text-gray-500 font-medium truncate">
+                            Sales Rep: <strong className="text-[#11253e]">{item.salesRepName}</strong>
                           </span>
-                        )}
+                        ) : item.pageUrl ? (
+                          <span className="text-[10px] text-gray-400 font-mono truncate hover:text-[#f99d1c] transition-colors" title={item.pageUrl}>
+                            {getSafePathname(item.pageUrl)}
+                          </span>
+                        ) : null}
                       </div>
                     </td>
                     <td className="px-6 py-4">
@@ -339,6 +374,8 @@ function ContactDashboardContent() {
                             ? "bg-purple-50 text-purple-600"
                             : item.category === "Footer"
                             ? "bg-teal-50 text-teal-600"
+                            : item.category === "Sales"
+                            ? "bg-orange-50 text-[#f99d1c]"
                             : "bg-gray-100 text-gray-600"
                         }`}
                       >
@@ -535,12 +572,19 @@ function ContactDashboardContent() {
                 </div>
 
                 <div className="bg-[#f8f9fa] rounded-2xl p-5 border border-gray-100 space-y-4">
-                  <div className="space-y-1">
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest flex items-center gap-2">
-                      <Globe size={12} /> Source Page
-                    </p>
-                    <p className="text-[#11253e] font-bold text-[11px] leading-snug">{selectedInquiry.pageTitle || "Quick Contact"}</p>
-                  </div>
+                    <div className="space-y-1">
+                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest flex items-center gap-2">
+                        <Globe size={12} /> {selectedInquiry.isSalesLead ? "Lead Source" : "Source Page"}
+                      </p>
+                      <p className="text-[#11253e] font-bold text-[11px] leading-snug">
+                        {selectedInquiry.pageTitle || "Quick Contact"}
+                      </p>
+                      {selectedInquiry.isSalesLead && selectedInquiry.salesRepName && (
+                        <p className="text-[11px] text-gray-600 font-medium">
+                          Created by: <strong className="text-[#11253e]">{selectedInquiry.salesRepName}</strong>
+                        </p>
+                      )}
+                    </div>
                   {selectedInquiry.pageUrl && (
                     <div className="space-y-1">
                       <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Source URL</p>
@@ -559,21 +603,36 @@ function ContactDashboardContent() {
                 {!isViewer && (
                   <div className="pt-4 border-t border-gray-100">
                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3">Action Status</p>
-                    <div className="grid grid-cols-2 gap-3">
-                      {STATUSES.map((st) => (
-                        <button
-                          key={st}
-                          onClick={() => updateStatus(selectedInquiry._id, st)}
-                          className={`text-[11px] font-bold px-3 py-2 rounded-lg border transition-all ${
-                            (selectedInquiry.status || "New") === st
-                              ? "bg-[#11253e] text-white border-[#11253e]"
-                              : "bg-white text-gray-400 border-gray-100 hover:border-[#f99d1c] hover:text-[#f99d1c]"
-                          }`}
-                        >
-                          {st}
-                        </button>
-                      ))}
-                    </div>
+                    {selectedInquiry.isSalesLead ? (
+                      <select
+                        value={selectedInquiry.status || "New"}
+                        onChange={(e) => updateStatus(selectedInquiry._id, e.target.value, true)}
+                        className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-[#11253e] focus:outline-none focus:border-[#f99d1c] focus:bg-white cursor-pointer transition-all"
+                        aria-label="Lead Status"
+                      >
+                        {SALES_LEAD_STATUSES.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-3">
+                        {STATUSES.map((st) => (
+                          <button
+                            key={st}
+                            onClick={() => updateStatus(selectedInquiry._id, st)}
+                            className={`text-[11px] font-bold px-3 py-2 rounded-lg border transition-all ${
+                              (selectedInquiry.status || "New") === st
+                                ? "bg-[#11253e] text-white border-[#11253e]"
+                                : "bg-white text-gray-400 border-gray-100 hover:border-[#f99d1c] hover:text-[#f99d1c]"
+                            }`}
+                          >
+                            {st}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

@@ -50,6 +50,7 @@ function EmployeesContent() {
   const [deleteTarget, setDeleteTarget] = useState<Employee | null>(null);
   const [passwordTarget, setPasswordTarget] = useState<Employee | null>(null);
   const [newPassword, setNewPassword] = useState("");
+  const [generateResetLink, setGenerateResetLink] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
@@ -88,6 +89,12 @@ function EmployeesContent() {
           label: "Viewer",
           desc: "Read-only access",
           color: "bg-gray-50 text-gray-700 border-gray-200",
+        },
+        {
+          value: "company_sales",
+          label: "Sales",
+          desc: "Can create and manage leads and track sales activities.",
+          color: "bg-orange-50 text-orange-700 border-orange-200",
         },
       ]
     : [
@@ -181,19 +188,27 @@ function EmployeesContent() {
     setSaving(true);
     setFormError("");
     try {
+      const payload = generateResetLink
+        ? { generateAndSend: true }
+        : { newPassword };
       const res = await fetch(
         `${API_BASE_URL}/api/users/${passwordTarget.id}/password`,
         {
           method: "PUT",
           headers: authHeaders(),
-          body: JSON.stringify({ newPassword }),
+          body: JSON.stringify(payload),
         },
       );
       const data = await res.json();
       if (data.success) {
-        showSuccess(`Password changed for ${passwordTarget.name}`);
+        showSuccess(
+          generateResetLink
+            ? data.message || `Password reset link sent to ${passwordTarget.email}`
+            : `Password changed for ${passwordTarget.name}`
+        );
         setPasswordTarget(null);
         setNewPassword("");
+        setGenerateResetLink(false);
       } else {
         setFormError(data.message || "Failed to change password.");
       }
@@ -444,6 +459,8 @@ function EmployeesContent() {
                           ? "Super User"
                           : emp.role === "superadmin"
                           ? "Super Admin"
+                          : emp.role === "company_sales"
+                          ? "Sales"
                           : emp.role.includes("admin")
                           ? "Admin"
                           : emp.role.includes("editor")
@@ -469,6 +486,7 @@ function EmployeesContent() {
                             onClick={() => {
                               setPasswordTarget(emp);
                               setNewPassword("");
+                              setGenerateResetLink(false);
                               setFormError("");
                             }}
                             className="p-2 text-gray-400 hover:text-[#f99d1c] hover:bg-[#f99d1c]/10 rounded-lg transition-all"
@@ -643,26 +661,40 @@ function EmployeesContent() {
             </div>
             <form onSubmit={handlePasswordChange} className="p-6 space-y-4">
               <p className="text-sm text-gray-500">
-                Set a new password for{" "}
+                Reset password for{" "}
                 <span className="font-bold text-[#11253e]">
                   {passwordTarget.name}
                 </span>
                 .
               </p>
-              <div>
-                <label className="block text-sm font-bold text-[#11253e] mb-1">
-                  New Password
-                </label>
+              <label className="flex items-start gap-2.5 p-3 rounded-xl border border-gray-200 bg-gray-50 cursor-pointer">
                 <input
-                  type="text"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl border-2 border-gray-100 focus:border-[#f99d1c] focus:ring-2 focus:ring-[#f99d1c]/20 outline-none transition-all font-medium text-[#11253e]"
-                  placeholder="Enter new password"
-                  required
-                  minLength={6}
+                  type="checkbox"
+                  checked={generateResetLink}
+                  onChange={(e) => setGenerateResetLink(e.target.checked)}
+                  className="mt-0.5 accent-[#f99d1c]"
                 />
-              </div>
+                <span className="text-xs text-gray-600">
+                  <strong className="text-[#11253e] block">Generate &amp; email secure reset link</strong>
+                  Sends a temporary password and 72-hour setup link to {passwordTarget.email}.
+                </span>
+              </label>
+              {!generateResetLink && (
+                <div>
+                  <label className="block text-sm font-bold text-[#11253e] mb-1">
+                    New Password
+                  </label>
+                  <input
+                    type="text"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="w-full px-4 py-3 rounded-xl border-2 border-gray-100 focus:border-[#f99d1c] focus:ring-2 focus:ring-[#f99d1c]/20 outline-none transition-all font-medium text-[#11253e]"
+                    placeholder="Enter new password"
+                    required
+                    minLength={6}
+                  />
+                </div>
+              )}
               {formError && (
                 <div className="text-red-500 text-sm font-bold bg-red-50 p-3 rounded-xl border border-red-100">
                   {formError}
@@ -678,10 +710,10 @@ function EmployeesContent() {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving || newPassword.length < 6}
+                  disabled={saving || (!generateResetLink && newPassword.length < 6)}
                   className="flex-1 bg-[#f99d1c] hover:bg-[#e08b17] text-white font-bold py-3 rounded-xl transition-all shadow-md disabled:opacity-50 flex items-center justify-center gap-2"
                 >
-                  {saving ? "Saving..." : "Change"}
+                  {saving ? "Saving..." : generateResetLink ? "Send Link" : "Change"}
                 </button>
               </div>
             </form>

@@ -28,13 +28,22 @@ export default function AdminLoginPage() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [setupTokenParam, setSetupTokenParam] = useState("");
+  const [setupActionParam, setSetupActionParam] = useState("");
 
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const emailParam = params.get("email");
+      const tokenParam = params.get("setupToken");
+      const actionParam = params.get("action");
       if (emailParam) {
         setEmail(emailParam);
+      }
+      if (tokenParam && emailParam) {
+        setSetupTokenParam(tokenParam);
+        setSetupActionParam(actionParam || "accept-invite");
+        setMfaStep("change_password");
       }
     }
   }, []);
@@ -77,12 +86,14 @@ export default function AdminLoginPage() {
   const redirectUser = (u: any) => {
     if (["superadmin", "super_user", "super_editor", "super_viewer"].includes(u?.role)) {
       window.location.href = "/organization/companies";
+    } else if (u?.role === "company_sales") {
+      router.push("/sales/dashboard");
     } else {
       const companySlug = u?.companySlug;
       if (companySlug) {
         router.push(`/${companySlug}/dashboard`);
       } else {
-        router.push(`/${companySlug}/dashboard`);
+        router.push(`/admin/dashboard`);
       }
     }
   };
@@ -163,7 +174,15 @@ export default function AdminLoginPage() {
     try {
       const token = sessionStorage.getItem("adminToken");
       let res;
-      if (token) {
+      if (setupTokenParam && email) {
+        res = await fetch(`${API_BASE_URL}/api/auth/setup-password-token`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ email, setupToken: setupTokenParam, newPassword }),
+        });
+      } else if (token) {
         res = await fetch(`${API_BASE_URL}/api/auth/change-password`, {
           method: "POST",
           headers: {
@@ -188,23 +207,36 @@ export default function AdminLoginPage() {
       
       const data = await res.json();
       if (data.success) {
-        if (data.mfaSetupRequired) {
+        if (setupTokenParam) {
+          setSetupTokenParam("");
+          if (typeof window !== "undefined") {
+            window.history.replaceState({}, "", "/login");
+          }
+        }
+        if (data.mfaSetupRequired || data.mfaRequired) {
           setMfaTab("app");
           setEmailOtpSent(false);
           setResetQrSuccess(false);
           setOtp("");
-          setQrCodeUrl(data.qrCodeUrl || "");
+          setQrCodeUrl(data.mfaSetupRequired ? (data.qrCodeUrl || "") : "");
           setMfaToken(data.mfaToken || mfaToken);
           setMfaStep("otp");
-          setMfaMessage("Please set up Google Authenticator.");
+          setMfaMessage(
+            data.message ||
+              (data.mfaSetupRequired
+                ? "Please set up Google Authenticator."
+                : "Password updated! Enter your verification code to log in.")
+          );
         } else {
           if (pendingUser) {
             const updatedUser = { ...pendingUser, mustChangePassword: false };
             sessionStorage.setItem("adminUser", JSON.stringify(updatedUser));
             checkNextStep(updatedUser);
           } else {
-            // Should not happen unless there's no MFA required and no pending user
-            setError("Password updated, please log in again.");
+            setMfaStep("login");
+            setPassword("");
+            setNewPassword("");
+            setConfirmPassword("");
           }
         }
       } else {
@@ -766,13 +798,15 @@ const handleNextSlide = () => {
             <>
               <div className="mb-8 text-center sm:text-left">
                 <span className="inline-block px-3 py-1 bg-amber-50 text-[#f99d1c] font-extrabold text-[10px] tracking-[0.2em] uppercase rounded-full border border-amber-200/60 mb-2">
-                  First-Time Account Setup
+                  {setupActionParam === "reset-password" ? "Password Reset" : "First-Time Account Setup"}
                 </span>
                 <h1 className="text-3xl font-extrabold text-[#11253e] tracking-tight">
                   Set Your Password
                 </h1>
                 <p className="text-gray-500 font-medium mt-1 text-xs">
-                  Please set your own permanent password to secure your account.
+                  {setupTokenParam && email
+                    ? `Setting password for ${email}`
+                    : "Please set your own permanent password to secure your account."}
                 </p>
               </div>
 

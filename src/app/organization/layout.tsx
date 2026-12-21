@@ -24,6 +24,10 @@ function OrganizationInner({ children }: { children: React.ReactNode }) {
     }
 
     if (user && !["superadmin", "super_user", "super_editor", "super_viewer"].includes(user.role || "") && !loading) {
+      if (user.role === "company_sales") {
+        router.replace("/sales/dashboard");
+        return;
+      }
       const targetSlug = (user as any).companySlug || companies[0]?.slug;
       if (targetSlug) {
         router.replace(`/admin/dashboard?company=${targetSlug}`);
