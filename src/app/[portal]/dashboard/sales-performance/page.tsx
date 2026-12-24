@@ -331,7 +331,7 @@ function SalesPerformanceContent() {
                 <th className="px-5 py-3.5 text-xs font-bold text-gray-500 uppercase tracking-wider">Employee Name</th>
                 <th className="px-3 py-3.5 text-xs font-bold text-gray-500 uppercase tracking-wider text-center">Created</th>
                 <th className="px-3 py-3.5 text-xs font-bold text-gray-500 uppercase tracking-wider text-center">Contacted</th>
-                <th className="px-3 py-3.5 text-xs font-bold text-gray-500 uppercase tracking-wider text-center">Interested</th>
+                <th className="px-3 py-3.5 text-xs font-bold text-gray-500 uppercase tracking-wider text-center">In Follow-up</th>
                 <th className="px-3 py-3.5 text-xs font-bold text-gray-500 uppercase tracking-wider text-center">Follow-ups</th>
                 <th className="px-3 py-3.5 text-xs font-bold text-gray-500 uppercase tracking-wider text-center">Converted</th>
                 <th className="px-3 py-3.5 text-xs font-bold text-gray-500 uppercase tracking-wider text-center">Not Conv.</th>
@@ -354,7 +354,7 @@ function SalesPerformanceContent() {
                     </td>
                     <td className="px-3 py-4 text-center text-sm font-bold text-[#11253e]">{emp.totalLeadsCreated}</td>
                     <td className="px-3 py-4 text-center text-sm font-semibold text-indigo-700">{emp.leadsContacted}</td>
-                    <td className="px-3 py-4 text-center text-sm font-semibold text-amber-700">{emp.interestedLeads}</td>
+                    <td className="px-3 py-4 text-center text-sm font-semibold text-amber-700">{emp.followUpLeads}</td>
                     <td className="px-3 py-4 text-center text-sm font-semibold text-orange-600">{emp.followUpsCompleted}</td>
                     <td className="px-3 py-4 text-center text-sm font-bold text-emerald-700">{emp.convertedLeads}</td>
                     <td className="px-3 py-4 text-center text-sm font-semibold text-rose-600">{emp.notConvertedLeads}</td>
@@ -406,7 +406,7 @@ function SalesPerformanceContent() {
                     { label: "Contacted", value: reportData.metrics.leadsContacted },
                     { label: "Converted", value: reportData.metrics.convertedLeads },
                     { label: "Conversion Rate", value: `${reportData.metrics.conversionRate}%` },
-                    { label: "Interested", value: reportData.metrics.interestedLeads },
+                    { label: "In Follow-up", value: reportData.metrics.followUpLeads },
                     { label: "Follow-ups Done", value: reportData.metrics.followUpsCompleted },
                     { label: "Est. Deal Value", value: formatCurrency(reportData.metrics.estimatedDealValue) },
                     { label: "Converted Value", value: formatCurrency(reportData.metrics.convertedDealValue) },

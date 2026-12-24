@@ -12,6 +12,7 @@ import {
   ShieldAlert,
   UserCheck,
   Activity,
+  RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -22,11 +23,15 @@ import {
   LEAD_STATUSES,
   LEAD_PRIORITIES,
   LEAD_SOURCES,
+  OPEN_STATUSES,
+  isTerminalStatus,
+  LeadStatus,
   formatCurrency,
   formatDate,
   formatDateTime,
 } from "@/lib/salesApi";
-import { LeadStatusBadge, LeadPriorityBadge, ActivityTypeBadge } from "@/components/sales/SalesBadges";
+import { LeadStatusBadge, LeadPriorityBadge, ActivityTypeBadge, DuplicateLeadBadge } from "@/components/sales/SalesBadges";
+import DuplicateReviewModal from "@/components/sales/DuplicateReviewModal";
 import { useAuth } from "@/context/AuthContext";
 import { useCompanies } from "@/lib/useCompanies";
 
@@ -56,6 +61,10 @@ function AdminSalesLeadsContent() {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [newOwnerId, setNewOwnerId] = useState("");
   const [reassigning, setReassigning] = useState(false);
+  const [reopenStatus, setReopenStatus] = useState<LeadStatus>("Follow-up");
+  const [reopenNote, setReopenNote] = useState("");
+  const [reopening, setReopening] = useState(false);
+  const [duplicateReviewId, setDuplicateReviewId] = useState<string | null>(null);
 
   // Merge modal
   const [showMerge, setShowMerge] = useState(false);
@@ -97,6 +106,8 @@ function AdminSalesLeadsContent() {
 
   const openLeadModal = async (lead: SalesLead) => {
     setViewLead(lead);
+    setReopenStatus("Follow-up");
+    setReopenNote("");
     setNewOwnerId(typeof lead.assignedTo === "object" ? lead.assignedTo._id : String(lead.assignedTo));
     setLoadingDetail(true);
     try {
@@ -107,6 +118,31 @@ function AdminSalesLeadsContent() {
       }
     } finally {
       setLoadingDetail(false);
+    }
+  };
+
+  const handleReopen = async () => {
+    if (!viewLead) return;
+    if (!reopenNote.trim()) {
+      toast.error("Please enter a reason for reopening this lead.");
+      return;
+    }
+    if (!window.confirm(`Reopen "${viewLead.leadName}" as ${reopenStatus}? This is recorded in the audit history.`)) return;
+    setReopening(true);
+    try {
+      const { ok, data } = await salesApi.reopenLead(viewLead._id, { status: reopenStatus, note: reopenNote.trim() });
+      if (ok && data.success) {
+        toast.success(data.message || "Lead reopened.");
+        setReopenNote("");
+        await openLeadModal(viewLead);
+        loadData();
+      } else {
+        toast.error(data.message || "Failed to reopen lead.");
+      }
+    } catch {
+      toast.error("Network error reopening lead.");
+    } finally {
+      setReopening(false);
     }
   };
 
@@ -283,7 +319,17 @@ function AdminSalesLeadsContent() {
                         {owner?.email && <p className="text-[11px] font-normal text-gray-400">{owner.email}</p>}
                       </td>
                       <td className="px-5 py-4 text-xs text-gray-500">{creator?.name || "—"}</td>
-                      <td className="px-5 py-4"><LeadStatusBadge status={lead.status} /></td>
+                      <td className="px-5 py-4">
+                        <LeadStatusBadge status={lead.status} />
+                        {lead.duplicateStatus && lead.duplicateStatus !== "none" && (
+                          <div className="mt-1 flex items-center gap-1.5">
+                            <DuplicateLeadBadge state={lead.duplicateStatus} />
+                            <button onClick={() => setDuplicateReviewId(lead._id)} className="text-[10px] font-bold text-[#f99d1c] hover:underline">
+                              {lead.duplicateStatus === "pending" ? "Review" : "View"}
+                            </button>
+                          </div>
+                        )}
+                      </td>
                       <td className="px-5 py-4 text-sm font-bold text-[#11253e]">{formatCurrency(lead.estimatedDealValue)}</td>
                       <td className="px-5 py-4 text-xs text-gray-500">{formatDate(lead.createdAt)}</td>
                       <td className="px-5 py-4 text-right">
@@ -303,6 +349,10 @@ function AdminSalesLeadsContent() {
         </div>
       </div>
 
+      {duplicateReviewId && (
+        <DuplicateReviewModal leadId={duplicateReviewId} onClose={() => setDuplicateReviewId(null)} onDecided={loadData} />
+      )}
+
       {/* Lead Detail & Reassign Modal */}
       {viewLead && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
@@ -320,6 +370,41 @@ function AdminSalesLeadsContent() {
                 <LeadPriorityBadge priority={viewLead.priority} />
                 <span className="px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-700 text-xs font-bold">{formatCurrency(viewLead.estimatedDealValue)}</span>
               </div>
+
+              {/* Reopen closed lead (Admin only) */}
+              {isTerminalStatus(viewLead.status) && (
+                <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-2.5">
+                  <p className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                    <RotateCcw size={15} /> Reopen Closed Lead
+                  </p>
+                  <p className="text-[11px] text-amber-800">
+                    This lead is {viewLead.status}. Closed leads cannot be moved by Sales. Reopening is recorded in the audit history.
+                  </p>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <select
+                      value={reopenStatus}
+                      onChange={(e) => setReopenStatus(e.target.value as LeadStatus)}
+                      className="px-3 py-2 bg-white border border-amber-200 rounded-xl text-xs font-semibold text-[#11253e]"
+                    >
+                      {OPEN_STATUSES.map((st) => <option key={st} value={st}>{st}</option>)}
+                    </select>
+                    <input
+                      type="text"
+                      value={reopenNote}
+                      onChange={(e) => setReopenNote(e.target.value)}
+                      placeholder="Reason for reopening (required)"
+                      className="flex-1 px-3 py-2 bg-white border border-amber-200 rounded-xl text-xs font-medium text-[#11253e]"
+                    />
+                    <button
+                      onClick={handleReopen}
+                      disabled={reopening}
+                      className="px-4 py-2 rounded-xl bg-[#f99d1c] hover:bg-[#e88f10] text-white text-xs font-bold disabled:opacity-50"
+                    >
+                      {reopening ? "Reopening…" : "Reopen Lead"}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Reassign Owner Control */}
               <div className="bg-blue-50/60 border border-blue-200 rounded-2xl p-4 space-y-2.5">

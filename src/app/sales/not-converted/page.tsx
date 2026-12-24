@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { XCircle, RotateCcw, Eye, Loader2, Search } from "lucide-react";
+import { XCircle, Eye, Loader2, Search } from "lucide-react";
 import { toast } from "sonner";
 import { salesApi, SalesLead, formatCurrency, formatDate } from "@/lib/salesApi";
 import { LeadPriorityBadge } from "@/components/sales/SalesBadges";
@@ -11,7 +11,6 @@ export default function NotConvertedLeadsPage() {
   const [leads, setLeads] = useState<SalesLead[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [reopeningId, setReopeningId] = useState<string | null>(null);
 
   const fetchNotConverted = useCallback(async () => {
     setLoading(true);
@@ -34,32 +33,12 @@ export default function NotConvertedLeadsPage() {
     return () => clearTimeout(t);
   }, [fetchNotConverted]);
 
-  const handleReopen = async (leadId: string) => {
-    setReopeningId(leadId);
-    try {
-      const { ok, data } = await salesApi.updateLeadStatus(leadId, {
-        status: "Follow-up Required",
-        note: "Lead reopened for follow-up.",
-      });
-      if (ok && data.success) {
-        toast.success("Lead reopened as Follow-up Required.");
-        fetchNotConverted();
-      } else {
-        toast.error(data.message || "Failed to reopen lead.");
-      }
-    } catch {
-      toast.error("Network error reopening lead.");
-    } finally {
-      setReopeningId(null);
-    }
-  };
-
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       <div>
         <h1 className="text-2xl font-bold text-[#11253e] tracking-tight">Not Converted Leads</h1>
         <p className="text-gray-500 text-sm mt-1">
-          Review lost opportunities ({leads.length}) or reopen promising leads for another follow-up.
+          Review closed lost opportunities ({leads.length}). Not Converted is a final status — ask an Admin if a lead needs to be reopened.
         </p>
       </div>
 
@@ -118,13 +97,6 @@ export default function NotConvertedLeadsPage() {
                     <td className="px-5 py-4 text-xs text-gray-600">{formatDate(lead.updatedAt)}</td>
                     <td className="px-5 py-4 text-right">
                       <div className="inline-flex items-center gap-1.5">
-                        <button
-                          onClick={() => handleReopen(lead._id)}
-                          disabled={reopeningId === lead._id}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-[#f99d1c] text-amber-700 hover:text-white border border-amber-200 text-xs font-bold transition-all disabled:opacity-50"
-                        >
-                          <RotateCcw size={13} /> Reopen
-                        </button>
                         <Link href={`/sales/leads/${lead._id}`} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-[#11253e] text-gray-700 hover:text-white text-xs font-bold transition-all">
                           <Eye size={13} />
                         </Link>

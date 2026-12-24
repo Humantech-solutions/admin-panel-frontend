@@ -3,15 +3,18 @@ import { API_BASE_URL } from "@/config/api";
 export const LEAD_STATUSES = [
   "New",
   "Contacted",
-  "Interested",
-  "Follow-up Required",
-  "Proposal Sent",
-  "Negotiation",
+  "Follow-up",
   "Converted",
   "Not Converted",
 ] as const;
 
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
+
+// Converted / Not Converted are terminal. Only an Admin can reopen them.
+export const TERMINAL_STATUSES: readonly LeadStatus[] = ["Converted", "Not Converted"];
+export const OPEN_STATUSES: readonly LeadStatus[] = ["New", "Contacted", "Follow-up"];
+export const isTerminalStatus = (status?: string | null): boolean =>
+  TERMINAL_STATUSES.includes(status as LeadStatus);
 
 export const LEAD_SOURCES = [
   "Sales Sourced",
@@ -33,6 +36,17 @@ export interface PopulatedUser {
   email: string;
   role?: string;
   status?: string;
+}
+
+// Separate from the 5-stage pipeline status.
+export type DuplicateState = "none" | "pending" | "approved" | "rejected" | "superseded";
+
+export interface DuplicateApprovalEntry {
+  _id?: string;
+  action: "submitted" | "approved" | "rejected";
+  byName?: string;
+  comment?: string;
+  at: string;
 }
 
 export interface SalesLead {
@@ -59,6 +73,10 @@ export interface SalesLead {
   convertedAt?: string | null;
   notes?: string;
   isArchived?: boolean;
+  duplicateStatus?: DuplicateState;
+  inactiveReason?: string;
+  duplicateOfLeadId?: string | SalesLead | null;
+  duplicateApprovalHistory?: DuplicateApprovalEntry[];
   mergedInto?: string | null;
   mergedFromIds?: string[];
   createdAt: string;
@@ -74,6 +92,10 @@ export interface SalesLeadActivity {
   type:
     | "lead_created"
     | "status_change"
+    | "lead_reopened"
+    | "duplicate_submitted"
+    | "duplicate_approved"
+    | "duplicate_rejected"
     | "follow_up_note"
     | "follow_up_scheduled"
     | "follow_up_completed"
@@ -127,10 +149,7 @@ export interface DashboardStats {
   totalLeads: number;
   newLeads: number;
   contactedLeads: number;
-  interestedLeads: number;
-  followUpRequired: number;
-  proposalSent: number;
-  negotiation: number;
+  followUpLeads: number;
   convertedLeads: number;
   notConvertedLeads: number;
   pendingLeads: number;
@@ -166,7 +185,7 @@ export interface PerformanceEmployee {
   createdAt: string;
   totalLeadsCreated: number;
   leadsContacted: number;
-  interestedLeads: number;
+  followUpLeads: number;
   followUpsCompleted: number;
   convertedLeads: number;
   notConvertedLeads: number;
@@ -180,7 +199,7 @@ export interface PerformanceSummary {
   totalSalesEmployees: number;
   totalLeadsCreated: number;
   leadsContacted: number;
-  interestedLeads: number;
+  followUpLeads: number;
   followUpsCompleted: number;
   convertedLeads: number;
   notConvertedLeads: number;
@@ -192,10 +211,7 @@ export interface PerformanceSummary {
 export const STATUS_BADGE_STYLES: Record<string, string> = {
   New: "bg-sky-50 text-sky-700 border-sky-200",
   Contacted: "bg-indigo-50 text-indigo-700 border-indigo-200",
-  Interested: "bg-amber-50 text-amber-700 border-amber-200",
-  "Follow-up Required": "bg-orange-50 text-orange-700 border-orange-200",
-  "Proposal Sent": "bg-purple-50 text-purple-700 border-purple-200",
-  Negotiation: "bg-pink-50 text-pink-700 border-pink-200",
+  "Follow-up": "bg-orange-50 text-orange-700 border-orange-200",
   Converted: "bg-emerald-50 text-emerald-700 border-emerald-200",
   "Not Converted": "bg-rose-50 text-rose-700 border-rose-200",
 };
@@ -209,6 +225,10 @@ export const PRIORITY_BADGE_STYLES: Record<string, string> = {
 export const ACTIVITY_TYPE_LABELS: Record<string, string> = {
   lead_created: "Lead Created",
   status_change: "Status Change",
+  lead_reopened: "Lead Reopened",
+  duplicate_submitted: "Duplicate Submitted",
+  duplicate_approved: "Duplicate Approved",
+  duplicate_rejected: "Duplicate Rejected",
   follow_up_note: "Follow-up Note",
   follow_up_scheduled: "Follow-up Scheduled",
   follow_up_completed: "Follow-up Completed",
@@ -318,12 +338,18 @@ export const salesApi = {
     ),
 
   getLeadById: (id: string) =>
-    apiFetch<{ success: boolean; lead: SalesLead; activities: SalesLeadActivity[]; message?: string }>(
+    apiFetch<{ success: boolean; lead: SalesLead; activities: SalesLeadActivity[]; duplicateOf?: SalesLead | null; message?: string }>(
       `/api/sales-leads/${id}`
     ),
 
+  decideDuplicate: (id: string, payload: { decision: "approve" | "reject"; comment?: string; assignToUserId?: string; status?: LeadStatus }) =>
+    apiFetch<{ success: boolean; lead: SalesLead; message?: string }>(
+      `/api/sales-leads/${id}/duplicate-decision`,
+      { method: "POST", body: JSON.stringify(payload) }
+    ),
+
   createLead: (payload: Record<string, unknown>) =>
-    apiFetch<{ success: boolean; duplicate?: boolean; existingLead?: DuplicatePreview; lead?: SalesLead; message?: string }>(
+    apiFetch<{ success: boolean; duplicatePending?: boolean; duplicate?: boolean; existingLead?: DuplicatePreview; lead?: SalesLead; message?: string }>(
       `/api/sales-leads`,
       { method: "POST", body: JSON.stringify(payload) }
     ),
@@ -332,6 +358,12 @@ export const salesApi = {
     apiFetch<{ success: boolean; duplicate?: boolean; existingLead?: DuplicatePreview; lead?: SalesLead; message?: string }>(
       `/api/sales-leads/${id}`,
       { method: "PUT", body: JSON.stringify(payload) }
+    ),
+
+  reopenLead: (id: string, payload: { status?: LeadStatus; note: string }) =>
+    apiFetch<{ success: boolean; lead: SalesLead; message?: string }>(
+      `/api/sales-leads/${id}/reopen`,
+      { method: "POST", body: JSON.stringify(payload) }
     ),
 
   updateLeadStatus: (id: string, payload: { status: LeadStatus; note?: string; nextFollowUpDate?: string | null }) =>
@@ -361,7 +393,7 @@ export const salesApi = {
       `/api/sales-leads/activities/my${buildQuery(params)}`
     ),
 
-  checkDuplicate: (params: { email?: string; phone?: string; excludeLeadId?: string; companyId?: string }) =>
+  checkDuplicate: (params: { email?: string; phone?: string; leadName?: string; companyName?: string; excludeLeadId?: string; companyId?: string }) =>
     apiFetch<{ success: boolean; exists: boolean; existingLead: DuplicatePreview | null; message?: string }>(
       `/api/sales-leads/check-duplicate${buildQuery(params)}`
     ),

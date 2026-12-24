@@ -20,6 +20,7 @@ import {
   formatDate,
   formatCurrency,
 } from "@/lib/salesApi";
+import { isTerminalStatus } from "@/lib/salesApi";
 import { LeadStatusBadge, LeadPriorityBadge } from "@/components/sales/SalesBadges";
 
 const TABS = [
@@ -71,6 +72,13 @@ export default function SalesFollowUpsPage() {
   const handleLogFollowUp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!modalLead || !note.trim()) return;
+    if (
+      newStatus !== modalLead.status &&
+      isTerminalStatus(newStatus) &&
+      !window.confirm(`Mark this lead as ${newStatus}? This is a final status and only an Admin can reopen it.`)
+    ) {
+      return;
+    }
     setSubmitting(true);
     try {
       const { ok, data } = await salesApi.addLeadActivity(modalLead._id, {
@@ -261,6 +269,7 @@ export default function SalesFollowUpsPage() {
                   <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Status</label>
                   <select
                     value={newStatus}
+                    disabled={isTerminalStatus(modalLead.status)}
                     onChange={(e) => setNewStatus(e.target.value)}
                     className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-[#11253e] focus:outline-none focus:border-[#f99d1c]"
                   >

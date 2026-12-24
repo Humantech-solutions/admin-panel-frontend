@@ -171,7 +171,7 @@ export default function InquiryAnalytics({
         };
 
         if (contactRes.status === "fulfilled" && contactRes.value?.success) {
-          const list = contactRes.value.contacts || [];
+          const list = (contactRes.value.contacts || []).filter((c: any) => !c.isCareerApplication);
           setRawContacts(list);
           newCounts.contact = list.length;
         }

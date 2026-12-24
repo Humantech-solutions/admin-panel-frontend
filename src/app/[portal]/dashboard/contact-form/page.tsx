@@ -6,6 +6,8 @@ import { API_BASE_URL } from "@/config/api";
 import { useCompanies } from "@/lib/useCompanies";
 import { useAuth } from "@/context/AuthContext";
 import SendEmailModal from "@/components/SendEmailModal";
+import DuplicateReviewModal from "@/components/sales/DuplicateReviewModal";
+import { DuplicateLeadBadge } from "@/components/sales/SalesBadges";
 import {
   MessageSquare,
   Mail,
@@ -24,8 +26,10 @@ import {
   Download,
   Linkedin,
 } from "lucide-react";
+import AIClassificationPanel, { CATEGORY_LABELS, ClassifiedInquiry } from "./AIClassificationPanel";
 
-interface ContactInquiry {
+interface ContactInquiry extends ClassifiedInquiry {
+  isCareerApplication?: boolean;
   _id: string;
   name: string;
   email: string;
@@ -43,6 +47,7 @@ interface ContactInquiry {
   resume?: string;
   linkedin?: string;
   isSalesLead?: boolean;
+  duplicateStatus?: "none" | "pending" | "approved" | "rejected" | "superseded";
   salesRepName?: string;
   salesRepEmail?: string;
 }
@@ -51,10 +56,7 @@ const STATUSES = ["New", "Contacted", "Followup", "Closed"];
 const SALES_LEAD_STATUSES = [
   "New",
   "Contacted",
-  "Interested",
-  "Follow-up Required",
-  "Proposal Sent",
-  "Negotiation",
+  "Follow-up",
   "Converted",
   "Not Converted",
 ];
@@ -64,10 +66,7 @@ const STATUS_STYLES: Record<string, string> = {
   Contacted: "bg-amber-50 text-amber-600",
   Followup: "bg-orange-50 text-orange-600",
   Closed: "bg-emerald-50 text-emerald-600",
-  Interested: "bg-amber-50 text-amber-700",
-  "Follow-up Required": "bg-orange-50 text-orange-700",
-  "Proposal Sent": "bg-purple-50 text-purple-700",
-  Negotiation: "bg-pink-50 text-pink-700",
+  "Follow-up": "bg-orange-50 text-orange-700",
   Converted: "bg-emerald-50 text-emerald-700",
   "Not Converted": "bg-rose-50 text-rose-700",
 };
@@ -113,6 +112,9 @@ function ContactDashboardContent() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedInquiry, setSelectedInquiry] = useState<ContactInquiry | null>(null);
   const [emailTarget, setEmailTarget] = useState<ContactInquiry | null>(null);
+  const [duplicateReviewId, setDuplicateReviewId] = useState<string | null>(null);
+  const [duplicatesOnly, setDuplicatesOnly] = useState(false);
+  const [reviewOnly, setReviewOnly] = useState(false);
 
   useEffect(() => {
     setSelectedCompany(activeCompanySlug);
@@ -190,7 +192,12 @@ function ContactDashboardContent() {
     fetchInquiries();
   }, [categoryFilter, selectedCompany, selectedWebsite]);
 
-  const filteredInquiries = inquiries.filter(
+  const pendingDuplicateCount = inquiries.filter((i) => i.duplicateStatus === "pending").length;
+  const reviewCount = inquiries.filter((i) => i.reviewRequired).length;
+  const filteredInquiries = inquiries
+    .filter((item) => !reviewOnly || item.reviewRequired)
+    .filter((item) => !duplicatesOnly || (item.duplicateStatus && item.duplicateStatus !== "none"))
+    .filter(
     (item) =>
       (item.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
       (item.email || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -287,6 +294,38 @@ function ContactDashboardContent() {
             </div>
           )}
 
+          {/* Duplicate approvals */}
+          {!isViewer && (
+            <button
+              onClick={() => setDuplicatesOnly((v) => !v)}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
+                duplicatesOnly
+                  ? "bg-amber-500 text-white border-amber-500"
+                  : "bg-white text-[#11253e] border-gray-200 hover:border-amber-400"
+              }`}
+            >
+              Duplicate Approvals
+              <span className={`px-1.5 rounded-full text-[10px] ${duplicatesOnly ? "bg-white/25" : "bg-amber-100 text-amber-800"}`}>
+                {pendingDuplicateCount}
+              </span>
+            </button>
+          )}
+
+          {/* Enquiries the AI was not sure about */}
+          <button
+            onClick={() => setReviewOnly((v) => !v)}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
+              reviewOnly
+                ? "bg-amber-500 text-white border-amber-500"
+                : "bg-white text-[#11253e] border-gray-200 hover:border-amber-400"
+            }`}
+          >
+            Needs Review
+            <span className={`px-1.5 rounded-full text-[10px] ${reviewOnly ? "bg-white/25" : "bg-amber-100 text-amber-800"}`}>
+              {reviewCount}
+            </span>
+          </button>
+
           {/* Search Input */}
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
@@ -328,6 +367,19 @@ function ContactDashboardContent() {
                     <td className="px-6 py-4">
                       <div className="flex flex-col">
                         <span className="text-sm font-bold text-[#11253e]">{item.name}</span>
+                        {item.isSalesLead && item.duplicateStatus && item.duplicateStatus !== "none" && (
+                          <span className="mt-0.5 flex items-center gap-2">
+                            <DuplicateLeadBadge state={item.duplicateStatus} />
+                            {!isViewer && (
+                              <button
+                                onClick={(e) => { e.stopPropagation(); setDuplicateReviewId(item._id); }}
+                                className="text-[10px] font-bold text-[#f99d1c] hover:underline"
+                              >
+                                {item.duplicateStatus === "pending" ? "Review" : "View"}
+                              </button>
+                            )}
+                          </span>
+                        )}
                         <span className="text-[11px] text-gray-400 font-medium truncate max-w-[180px]">{item.subject}</span>
                         <a
                           href={`mailto:${item.email}`}
@@ -381,6 +433,17 @@ function ContactDashboardContent() {
                       >
                         {item.category || "General"}
                       </span>
+                      {item.originalCategory && item.originalCategory !== item.category && (
+                        <span className="block text-[10px] text-gray-400 mt-1">
+                          from {CATEGORY_LABELS[item.originalCategory] || item.originalCategory}
+                        </span>
+                      )}
+                      {item.ai?.status === "done" && (
+                        <span className="block text-[10px] text-gray-400 mt-0.5">AI {item.ai.confidence}%</span>
+                      )}
+                      {item.reviewRequired && (
+                        <span className="block text-[10px] font-bold text-amber-700 mt-0.5">Review</span>
+                      )}
                     </td>
                     <td className="px-6 py-4">
                       <span className="text-xs font-semibold text-gray-500">
@@ -600,13 +663,41 @@ function ContactDashboardContent() {
                   )}
                 </div>
 
+                {!selectedInquiry.isSalesLead && (
+                  <AIClassificationPanel
+                    key={selectedInquiry._id}
+                    inquiry={selectedInquiry}
+                    canEdit={!isViewer}
+                    onSaved={(changes) => {
+                      setSelectedInquiry({ ...selectedInquiry, ...changes });
+                      fetchInquiries();
+                    }}
+                  />
+                )}
+
                 {!isViewer && (
                   <div className="pt-4 border-t border-gray-100">
                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3">Action Status</p>
                     {selectedInquiry.isSalesLead ? (
+                      <>
                       <select
                         value={selectedInquiry.status || "New"}
-                        onChange={(e) => updateStatus(selectedInquiry._id, e.target.value, true)}
+                        disabled={
+                          ["Converted", "Not Converted"].includes(selectedInquiry.status) ||
+                          selectedInquiry.duplicateStatus === "pending" ||
+                          selectedInquiry.duplicateStatus === "rejected" ||
+                          selectedInquiry.duplicateStatus === "superseded"
+                        }
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          if (
+                            ["Converted", "Not Converted"].includes(next) &&
+                            !window.confirm(`Mark this lead as ${next}? ${next} is a final status and only an Admin can reopen it.`)
+                          ) {
+                            return;
+                          }
+                          updateStatus(selectedInquiry._id, next, true);
+                        }}
                         className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-[#11253e] focus:outline-none focus:border-[#f99d1c] focus:bg-white cursor-pointer transition-all"
                         aria-label="Lead Status"
                       >
@@ -616,6 +707,20 @@ function ContactDashboardContent() {
                           </option>
                         ))}
                       </select>
+                      {selectedInquiry.duplicateStatus === "pending" && (
+                        <button
+                          onClick={() => setDuplicateReviewId(selectedInquiry._id)}
+                          className="mt-2 w-full text-xs font-bold px-3 py-2 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
+                        >
+                          Review duplicate (approve / reject)
+                        </button>
+                      )}
+                      {["Converted", "Not Converted"].includes(selectedInquiry.status) && (
+                        <p className="text-[11px] text-gray-400 mt-2">
+                          Closed lead. Reopen it from Sales Leads → Manage.
+                        </p>
+                      )}
+                      </>
                     ) : (
                       <div className="grid grid-cols-2 gap-3">
                         {STATUSES.map((st) => (
@@ -714,6 +819,14 @@ function ContactDashboardContent() {
             </div>
           </div>
         </div>
+      )}
+
+      {duplicateReviewId && (
+        <DuplicateReviewModal
+          leadId={duplicateReviewId}
+          onClose={() => setDuplicateReviewId(null)}
+          onDecided={fetchInquiries}
+        />
       )}
 
       {emailTarget && (

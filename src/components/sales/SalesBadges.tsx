@@ -16,6 +16,23 @@ export function LeadStatusBadge({ status }: { status?: string }) {
   );
 }
 
+export function DuplicateLeadBadge({ state }: { state?: string }) {
+  if (!state || state === "none") return null;
+  const map: Record<string, { label: string; cls: string }> = {
+    pending: { label: "Duplicate Pending", cls: "bg-amber-100 text-amber-800 border-amber-300 animate-pulse" },
+    approved: { label: "Duplicate Approved", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+    rejected: { label: "Duplicate Rejected", cls: "bg-rose-50 text-rose-700 border-rose-200" },
+    superseded: { label: "Inactive · Replaced", cls: "bg-gray-100 text-gray-600 border-gray-300" },
+  };
+  const m = map[state];
+  if (!m) return null;
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide border whitespace-nowrap ${m.cls}`}>
+      {m.label}
+    </span>
+  );
+}
+
 export function LeadPriorityBadge({ priority }: { priority?: string }) {
   const label = priority || "Medium";
   const cls = PRIORITY_BADGE_STYLES[label] || "bg-gray-50 text-gray-600 border-gray-200";
@@ -52,6 +69,8 @@ export function ActivityTypeBadge({ type }: { type: string }) {
   const cls =
     type === "status_change"
       ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+      : type === "lead_reopened" || type === "duplicate_submitted"
+      ? "bg-amber-50 text-amber-700 border-amber-200"
       : type === "lead_created"
       ? "bg-sky-50 text-sky-700 border-sky-200"
       : type === "follow_up_completed"

@@ -21,7 +21,7 @@ import {
   salesApi,
   LEAD_SOURCES,
   LEAD_PRIORITIES,
-  LEAD_STATUSES,
+  OPEN_STATUSES,
   DuplicatePreview,
   DuplicateLeadRequest,
   formatDate,
@@ -53,6 +53,7 @@ export default function AddNewLeadPage() {
   });
 
   const [submitting, setSubmitting] = useState(false);
+  const [showDupConfirm, setShowDupConfirm] = useState(false);
   const [checkingDup, setCheckingDup] = useState(false);
   const [duplicateLead, setDuplicateLead] = useState<DuplicatePreview | null>(null);
   const [showRequestModal, setShowRequestModal] = useState(false);
@@ -99,7 +100,7 @@ export default function AddNewLeadPage() {
     }
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent, allowDuplicate = false) => {
     e.preventDefault();
     if (!form.leadName.trim()) {
       toast.error("Lead Name / Company Name is required.");
@@ -116,14 +117,18 @@ export default function AddNewLeadPage() {
         ...form,
         estimatedDealValue: form.estimatedDealValue ? Number(form.estimatedDealValue) : 0,
         nextFollowUpDate: form.nextFollowUpDate || null,
+        ...(allowDuplicate ? { allowDuplicate: true } : {}),
       };
       const { ok, status, data } = await salesApi.createLead(payload);
       if (ok && data.success && data.lead) {
-        toast.success("Lead created and assigned to you!");
+        setShowDupConfirm(false);
+        toast.success(
+          data.duplicatePending ? "Saved as Duplicate Pending. Sent to Admin for approval." : "Lead created and assigned to you!"
+        );
         router.push(`/sales/leads/${data.lead._id}`);
       } else if (status === 409 && data.duplicate && data.existingLead) {
         setDuplicateLead(data.existingLead);
-        toast.warning("Duplicate lead detected! Review the existing record before proceeding.");
+        setShowDupConfirm(true);
       } else {
         toast.error(data.message || "Failed to create lead.");
       }
@@ -450,7 +455,7 @@ export default function AddNewLeadPage() {
                 onChange={(e) => setForm({ ...form, status: e.target.value })}
                 className={inputClass}
               >
-                {LEAD_STATUSES.map((st) => (
+                {OPEN_STATUSES.map((st) => (
                   <option key={st} value={st}>{st}</option>
                 ))}
               </select>
@@ -524,6 +529,45 @@ export default function AddNewLeadPage() {
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* Duplicate confirmation popup */}
+      {showDupConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                <AlertTriangle size={20} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-[#11253e]">Duplicate lead found</h3>
+                <p className="text-sm text-gray-600 mt-1">A lead with these details already exists. Do you want to continue?</p>
+                <p className="text-xs text-gray-400 mt-2">
+                  If you continue, the new lead is saved as <strong>Duplicate Pending</strong> and sent to an Admin for approval.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 pt-1">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setShowDupConfirm(false)}
+                className="px-5 py-2.5 rounded-xl bg-gray-100 text-gray-700 text-sm font-bold disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={(e) => handleSubmit(e as unknown as React.FormEvent, true)}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#f99d1c] hover:bg-[#e88f10] text-white text-sm font-bold disabled:opacity-60"
+              >
+                {submitting && <Loader2 size={15} className="animate-spin" />}
+                Continue
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -22,6 +22,7 @@ import {
   AlertCircle,
   Check,
   XCircle,
+  ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -31,12 +32,14 @@ import {
   LEAD_SOURCES,
   LEAD_PRIORITIES,
   LeadStatus,
+  SalesLeadActivity,
+  isTerminalStatus,
   formatCurrency,
   formatDate,
   formatDateTime,
   formatDateInput,
 } from "@/lib/salesApi";
-import { LeadStatusBadge, LeadPriorityBadge } from "@/components/sales/SalesBadges";
+import { LeadStatusBadge, LeadPriorityBadge, DuplicateLeadBadge } from "@/components/sales/SalesBadges";
 
 export default function SalesLeadDetailPage() {
   const params = useParams();
@@ -70,6 +73,9 @@ export default function SalesLeadDetailPage() {
   // Status update
   const [statusUpdating, setStatusUpdating] = useState(false);
   const [statusNote, setStatusNote] = useState("");
+  const [pendingStatus, setPendingStatus] = useState<LeadStatus | null>(null);
+  const [activities, setActivities] = useState<SalesLeadActivity[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   // Follow-up / activity form
   const [actForm, setActForm] = useState({
@@ -90,6 +96,7 @@ export default function SalesLeadDetailPage() {
       const { ok, data } = await salesApi.getLeadById(leadId);
       if (ok && data.success) {
         setLead(data.lead);
+        setActivities(data.activities || []);
         setEditForm({
           leadName: data.lead.leadName || "",
           contactPersonName: data.lead.contactPersonName || "",
@@ -144,8 +151,18 @@ export default function SalesLeadDetailPage() {
     }
   };
 
+  // Converted / Not Converted are final: ask for confirmation first.
+  const requestStatusChange = (newSt: LeadStatus) => {
+    if (!lead || newSt === lead.status || isTerminalStatus(lead.status) || (!!lead.duplicateStatus && ["pending", "rejected", "superseded"].includes(lead.duplicateStatus))) return;
+    if (isTerminalStatus(newSt)) {
+      setPendingStatus(newSt);
+      return;
+    }
+    handleStatusUpdate(newSt);
+  };
+
   const handleStatusUpdate = async (newSt: LeadStatus) => {
-    if (!lead || newSt === lead.status) return;
+    if (!lead || newSt === lead.status || isTerminalStatus(lead.status)) return;
     setStatusUpdating(true);
     try {
       const { ok, data } = await salesApi.updateLeadStatus(leadId, {
@@ -155,6 +172,7 @@ export default function SalesLeadDetailPage() {
       if (ok && data.success) {
         toast.success(`Status updated to ${newSt}`);
         setStatusNote("");
+        setPendingStatus(null);
         await loadLead();
       } else {
         toast.error(data.message || "Failed to update status.");
@@ -170,6 +188,12 @@ export default function SalesLeadDetailPage() {
     e.preventDefault();
     if (!actForm.description.trim()) {
       toast.error("Please enter a follow-up note or activity description.");
+      return;
+    }
+    if (
+      isTerminalStatus(actForm.newStatus) &&
+      !window.confirm(`Mark this lead as ${actForm.newStatus}? This is a final status and only an Admin can reopen it.`)
+    ) {
       return;
     }
     setAddingActivity(true);
@@ -229,6 +253,9 @@ export default function SalesLeadDetailPage() {
   }
 
   const currentStepIdx = LEAD_STATUSES.indexOf(lead.status);
+  const dupState = lead.duplicateStatus || "none";
+  const isDupLocked = dupState === "pending" || dupState === "rejected" || dupState === "superseded";
+  const isClosed = isTerminalStatus(lead.status) || isDupLocked;
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-12">
@@ -242,6 +269,7 @@ export default function SalesLeadDetailPage() {
             <h1 className="text-2xl font-bold text-[#11253e] tracking-tight">{lead.leadName}</h1>
             <LeadStatusBadge status={lead.status} />
             <LeadPriorityBadge priority={lead.priority} />
+            <DuplicateLeadBadge state={dupState} />
           </div>
           <p className="text-sm text-gray-500 mt-1">
             Created {formatDate(lead.createdAt)} · Last updated {formatDateTime(lead.updatedAt)}
@@ -255,86 +283,98 @@ export default function SalesLeadDetailPage() {
         </button>
       </div>
 
+      {(dupState === "rejected" || dupState === "superseded") && (
+        <div className="bg-gray-100 border border-gray-300 rounded-2xl px-5 py-4 text-sm text-gray-700">
+          <p className="font-bold text-[#11253e]">
+            {dupState === "superseded" ? "Inactive — replaced by an approved duplicate" : "Inactive — duplicate rejected"}
+          </p>
+          <p className="mt-1">{lead.inactiveReason || "This lead is no longer active."}</p>
+        </div>
+      )}
+
       {/* Pipeline Stages Stepper */}
       <div className="bg-white border border-gray-100 rounded-2xl shadow-sm p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Pipeline Stages</p>
             <p className="text-xs text-gray-500 mt-0.5">
-              {lead.status === "Not Converted"
-                ? "This lead is currently marked as Not Converted."
-                : `Stage ${Math.max(1, currentStepIdx + 1)} of ${LEAD_STATUSES.length - 1} · Click any stage to move the lead`}
+              {dupState === "pending"
+                ? "Duplicate lead — waiting for Admin approval. You can move it once it is approved."
+                : dupState === "rejected" || dupState === "superseded"
+                ? "This lead is inactive. See the reason below."
+                : isClosed
+                ? `This lead is closed as ${lead.status}. Only an Admin can reopen it.`
+                : `Stage ${Math.max(1, currentStepIdx + 1)} of ${LEAD_STATUSES.length} · Click a stage to move the lead`}
             </p>
           </div>
-          <button
-            type="button"
-            disabled={statusUpdating}
-            onClick={() => handleStatusUpdate("Not Converted")}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
-              lead.status === "Not Converted"
-                ? "bg-rose-600 text-white border-rose-600 shadow-sm"
-                : "bg-rose-50/70 text-rose-600 border-rose-200 hover:bg-rose-600 hover:text-white"
-            }`}
-          >
-            <XCircle size={14} />
-            {lead.status === "Not Converted" ? "Not Converted" : "Mark Not Converted"}
-          </button>
         </div>
 
         {/* Connected Stage Progress Bar */}
         {(() => {
-          const progressionStages: LeadStatus[] = LEAD_STATUSES.filter((s) => s !== "Not Converted");
-          const activeStageIdx = progressionStages.indexOf(lead.status);
+          const stages: readonly LeadStatus[] = LEAD_STATUSES;
+          const activeStageIdx = stages.indexOf(lead.status);
           const isLost = lead.status === "Not Converted";
-          const progressPct =
-            !isLost && activeStageIdx > 0
-              ? (activeStageIdx / (progressionStages.length - 1)) * 100
-              : 0;
+          const progressPct = activeStageIdx > 0 ? (activeStageIdx / (stages.length - 1)) * 100 : 0;
 
           return (
             <div className="overflow-x-auto pb-1">
-              <div className="relative min-w-[700px] pt-1">
+              <div className="relative min-w-[560px] pt-1">
                 {/* Connector Track */}
-                <div className="absolute top-5 left-[7%] right-[7%] h-1 bg-gray-100 rounded-full overflow-hidden">
+                <div className="absolute top-5 left-[10%] right-[10%] h-1 bg-gray-100 rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-emerald-500 to-[#f99d1c] transition-all duration-300"
+                    className={`h-full transition-all duration-300 ${
+                      isLost ? "bg-gradient-to-r from-emerald-500 to-rose-500" : "bg-gradient-to-r from-emerald-500 to-[#f99d1c]"
+                    }`}
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
 
                 {/* Stage Nodes */}
-                <div className="relative grid grid-cols-7 gap-2">
-                  {progressionStages.map((st, idx) => {
+                <div className="relative grid grid-cols-5 gap-2">
+                  {stages.map((st, idx) => {
                     const isActive = lead.status === st;
-                    const isCompleted = !isLost && activeStageIdx > idx;
+                    const isCompleted = activeStageIdx > idx && !(isLost && st === "Converted");
                     const isConvertedActive = isActive && st === "Converted";
+                    const isLostActive = isActive && st === "Not Converted";
 
                     return (
                       <button
                         key={st}
                         type="button"
-                        disabled={statusUpdating}
-                        onClick={() => handleStatusUpdate(st)}
-                        className="flex flex-col items-center group focus:outline-none disabled:opacity-60"
+                        disabled={statusUpdating || isClosed}
+                        onClick={() => requestStatusChange(st)}
+                        className={`flex flex-col items-center group focus:outline-none disabled:opacity-60 ${isClosed ? "cursor-default" : ""}`}
                       >
                         <div
                           className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-extrabold border-2 transition-all ${
                             isConvertedActive
                               ? "bg-emerald-600 border-emerald-600 text-white ring-4 ring-emerald-500/20 shadow-sm"
+                              : isLostActive
+                              ? "bg-rose-600 border-rose-600 text-white ring-4 ring-rose-500/20 shadow-sm"
                               : isActive
                               ? "bg-[#f99d1c] border-[#f99d1c] text-white ring-4 ring-[#f99d1c]/20 shadow-sm scale-105"
                               : isCompleted
                               ? "bg-emerald-500 border-emerald-500 text-white"
+                              : st === "Not Converted"
+                              ? "bg-white border-gray-200 text-gray-400 group-hover:border-rose-400 group-hover:text-rose-600"
                               : "bg-white border-gray-200 text-gray-400 group-hover:border-[#f99d1c] group-hover:text-[#11253e]"
                           }`}
                         >
-                          {isCompleted || isConvertedActive ? <Check size={15} strokeWidth={3} /> : idx + 1}
+                          {isLostActive ? (
+                            <XCircle size={16} strokeWidth={3} />
+                          ) : isCompleted || isConvertedActive ? (
+                            <Check size={15} strokeWidth={3} />
+                          ) : (
+                            idx + 1
+                          )}
                         </div>
                         <span
                           className={`mt-2 text-[11px] font-bold text-center leading-tight transition-colors ${
                             isActive
                               ? isConvertedActive
                                 ? "text-emerald-700"
+                                : isLostActive
+                                ? "text-rose-700"
                                 : "text-[#f99d1c]"
                               : isCompleted
                               ? "text-[#11253e]"
@@ -357,11 +397,67 @@ export default function SalesLeadDetailPage() {
             type="text"
             value={statusNote}
             onChange={(e) => setStatusNote(e.target.value)}
-            placeholder="Optional note to attach when clicking a stage…"
-            className="w-full px-3.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-[#11253e] focus:outline-none focus:border-[#f99d1c] focus:bg-white transition-all"
+            disabled={isClosed}
+            placeholder={isClosed ? "This lead is closed." : "Optional note to attach when clicking a stage…"}
+            className="w-full px-3.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-[#11253e] focus:outline-none focus:border-[#f99d1c] focus:bg-white transition-all disabled:opacity-60"
           />
         </div>
       </div>
+
+      {/* Confirm Converted / Not Converted */}
+      {pendingStatus && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div
+                className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+                  pendingStatus === "Converted" ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"
+                }`}
+              >
+                {pendingStatus === "Converted" ? <CheckCircle2 size={20} /> : <XCircle size={20} />}
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-[#11253e]">Mark “{lead.leadName}” as {pendingStatus}?</h3>
+                <p className="text-sm text-gray-500 mt-1">
+                  {pendingStatus} is a final status. The lead will be closed and you will not be able to move it again.
+                  Only an Admin can reopen it.
+                </p>
+              </div>
+            </div>
+            <div>
+              <label className={labelClass}>Note (optional)</label>
+              <input
+                type="text"
+                value={statusNote}
+                onChange={(e) => setStatusNote(e.target.value)}
+                placeholder={pendingStatus === "Converted" ? "e.g., Contract signed" : "e.g., Client chose another vendor"}
+                className={inputClass}
+              />
+            </div>
+            <div className="flex justify-end gap-3 pt-1">
+              <button
+                type="button"
+                disabled={statusUpdating}
+                onClick={() => setPendingStatus(null)}
+                className="px-5 py-2.5 rounded-xl bg-gray-100 text-gray-700 text-sm font-bold disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={statusUpdating}
+                onClick={() => handleStatusUpdate(pendingStatus)}
+                className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-sm font-bold disabled:opacity-60 ${
+                  pendingStatus === "Converted" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-rose-600 hover:bg-rose-700"
+                }`}
+              >
+                {statusUpdating && <Loader2 size={15} className="animate-spin" />}
+                Yes, mark {pendingStatus}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Main Content */}
       <div className="space-y-6">
@@ -523,10 +619,11 @@ export default function SalesLeadDetailPage() {
                   <select
                     className={inputClass}
                     value={actForm.newStatus}
+                    disabled={isClosed}
                     onChange={(e) => setActForm({ ...actForm, newStatus: e.target.value })}
                   >
                     <option value="">Keep current ({lead.status})</option>
-                    {LEAD_STATUSES.map((st) => (
+                    {LEAD_STATUSES.filter((st) => st !== lead.status).map((st) => (
                       <option key={st} value={st}>{st}</option>
                     ))}
                   </select>
@@ -574,6 +671,44 @@ export default function SalesLeadDetailPage() {
                 </button>
               </div>
             </form>
+          </div>
+
+          {/* Activity & Status History (compact, scrollable, collapsed by default) */}
+          <div className="bg-white border border-gray-100 rounded-2xl shadow-sm">
+            <button
+              type="button"
+              onClick={() => setHistoryOpen((v) => !v)}
+              className="w-full flex items-center justify-between gap-2 px-6 py-4 text-left"
+            >
+              <span className="font-bold text-[#11253e] text-sm flex items-center gap-2">
+                <Activity size={17} className="text-[#f99d1c]" /> Activity &amp; Status History
+                <span className="text-[11px] font-semibold text-gray-400">({activities.length})</span>
+              </span>
+              <ChevronDown size={16} className={`text-gray-400 transition-transform ${historyOpen ? "rotate-180" : ""}`} />
+            </button>
+            {historyOpen && (
+              <div className="px-6 pb-5 border-t border-gray-100">
+                {activities.length === 0 ? (
+                  <p className="text-xs text-gray-400 pt-4">No activity recorded yet.</p>
+                ) : (
+                  <ul className="max-h-72 overflow-y-auto divide-y divide-gray-100">
+                    {activities.map((a) => (
+                      <li key={a._id} className="py-2.5 flex items-start gap-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-semibold text-[#11253e] truncate">{a.title}</p>
+                          {a.description && a.description !== a.title && !a.description.startsWith("Status changed from") && (
+                            <p className="text-[11px] text-gray-500 mt-0.5 line-clamp-2">{a.description}</p>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-gray-400 whitespace-nowrap">
+                          {(typeof a.employeeId === "object" && a.employeeId?.name) || a.employeeName || "—"} · {formatDateTime(a.createdAt)}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

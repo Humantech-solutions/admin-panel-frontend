@@ -24,10 +24,11 @@ import {
   LEAD_SOURCES,
   LeadStatus,
   STATUS_BADGE_STYLES,
+  isTerminalStatus,
   formatCurrency,
   formatDate,
 } from "@/lib/salesApi";
-import { LeadPriorityBadge } from "@/components/sales/SalesBadges";
+import { LeadPriorityBadge, DuplicateLeadBadge } from "@/components/sales/SalesBadges";
 
 function MyLeadsContent() {
   const searchParams = useSearchParams();
@@ -68,6 +69,12 @@ function MyLeadsContent() {
   }, [fetchLeads]);
 
   const handleQuickStatusChange = async (leadId: string, newStatus: LeadStatus) => {
+    if (
+      isTerminalStatus(newStatus) &&
+      !window.confirm(`Mark this lead as ${newStatus}? This is a final status and only an Admin can reopen it.`)
+    ) {
+      return;
+    }
     setUpdatingId(leadId);
     try {
       const { ok, data } = await salesApi.updateLeadStatus(leadId, { status: newStatus });
@@ -217,6 +224,9 @@ function MyLeadsContent() {
                       <Link href={`/sales/leads/${lead._id}`} className="font-bold text-sm text-[#11253e] hover:text-[#f99d1c] transition-colors block">
                         {lead.leadName}
                       </Link>
+                      {lead.duplicateStatus && lead.duplicateStatus !== "none" && (
+                        <div className="mt-1"><DuplicateLeadBadge state={lead.duplicateStatus} /></div>
+                      )}
                       <p className="text-xs text-gray-400 mt-0.5 truncate max-w-[220px]">
                         {lead.companyName || lead.serviceInterestedIn || lead.industry || "—"}
                       </p>
@@ -252,7 +262,16 @@ function MyLeadsContent() {
                     <td className="px-5 py-4">
                       <select
                         value={lead.status}
-                        disabled={updatingId === lead._id}
+                        disabled={updatingId === lead._id || isTerminalStatus(lead.status) || (!!lead.duplicateStatus && ["pending", "rejected", "superseded"].includes(lead.duplicateStatus))}
+                        title={
+                          lead.duplicateStatus === "pending"
+                            ? "Waiting for Admin duplicate approval"
+                            : lead.duplicateStatus === "rejected" || lead.duplicateStatus === "superseded"
+                            ? lead.inactiveReason || "Inactive duplicate"
+                            : isTerminalStatus(lead.status)
+                            ? "Closed lead — only an Admin can reopen it"
+                            : undefined
+                        }
                         onChange={(e) => handleQuickStatusChange(lead._id, e.target.value as LeadStatus)}
                         className={`text-xs font-semibold rounded-full px-3 py-1 border cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#f99d1c]/30 transition-all disabled:opacity-60 ${
                           STATUS_BADGE_STYLES[lead.status] || "bg-gray-50 text-gray-700 border-gray-200"
