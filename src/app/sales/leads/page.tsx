@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, Suspense } from "react";
+import { useEffect, useState, useCallback, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -9,7 +9,6 @@ import {
   Eye,
   Loader2,
   Filter,
-  RefreshCw,
   CalendarClock,
   Mail,
   Phone,
@@ -42,8 +41,13 @@ function MyLeadsContent() {
   const [sourceFilter, setSourceFilter] = useState("all");
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
-  const fetchLeads = useCallback(async () => {
-    setLoading(true);
+  // Only the newest request may update the list, so a slow reply never overwrites newer data
+  const latestRequest = useRef(0);
+
+  // silent: a background refresh, with no spinner or error pop-up
+  const fetchLeads = useCallback(async (silent = false) => {
+    const requestId = ++latestRequest.current;
+    if (!silent) setLoading(true);
     try {
       const { ok, data } = await salesApi.getLeads({
         search: search.trim() || undefined,
@@ -51,21 +55,35 @@ function MyLeadsContent() {
         priority: priorityFilter !== "all" ? priorityFilter : undefined,
         source: sourceFilter !== "all" ? sourceFilter : undefined,
       });
+      if (requestId !== latestRequest.current) return;
       if (ok && data.success) {
         setLeads(data.leads || []);
-      } else {
+      } else if (!silent) {
         toast.error(data.message || "Failed to load leads.");
       }
     } catch {
-      toast.error("Unable to connect to server.");
+      if (!silent) toast.error("Unable to connect to server.");
     } finally {
-      setLoading(false);
+      if (requestId === latestRequest.current) setLoading(false);
     }
   }, [search, statusFilter, priorityFilter, sourceFilter]);
 
   useEffect(() => {
-    const timer = setTimeout(fetchLeads, 200);
+    const timer = setTimeout(() => fetchLeads(), 200);
     return () => clearTimeout(timer);
+  }, [fetchLeads]);
+
+  // Auto-refresh every 30 seconds and when the user returns to the tab
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible") fetchLeads(true);
+    };
+    const interval = setInterval(refresh, 30000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [fetchLeads]);
 
   const handleQuickStatusChange = async (leadId: string, newStatus: LeadStatus) => {
@@ -79,6 +97,7 @@ function MyLeadsContent() {
     try {
       const { ok, data } = await salesApi.updateLeadStatus(leadId, { status: newStatus });
       if (ok && data.success) {
+        latestRequest.current++; // drop any refresh that still carries the old status
         setLeads((prev) =>
           prev.map((l) => (l._id === leadId ? { ...l, status: newStatus, updatedAt: new Date().toISOString() } : l))
         );
@@ -104,13 +123,6 @@ function MyLeadsContent() {
           </p>
         </div>
         <div className="flex items-center gap-2.5">
-          <button
-            onClick={fetchLeads}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-gray-200 hover:bg-gray-50 text-gray-600 text-sm font-semibold rounded-xl transition-all"
-          >
-            <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
-            Refresh
-          </button>
           <Link
             href="/sales/leads/new"
             className="inline-flex items-center gap-2 bg-[#f99d1c] hover:bg-[#e88f10] text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-md shadow-[#f99d1c]/25 transition-all active:scale-95"

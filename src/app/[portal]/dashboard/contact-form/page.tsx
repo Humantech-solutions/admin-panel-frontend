@@ -22,6 +22,7 @@ import {
   Phone,
   Building2,
   Filter,
+  ChevronDown,
   FileText,
   Download,
   Linkedin,
@@ -110,6 +111,7 @@ function ContactDashboardContent() {
   const [inquiries, setInquiries] = useState<ContactInquiry[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
   const [selectedInquiry, setSelectedInquiry] = useState<ContactInquiry | null>(null);
   const [emailTarget, setEmailTarget] = useState<ContactInquiry | null>(null);
   const [duplicateReviewId, setDuplicateReviewId] = useState<string | null>(null);
@@ -192,9 +194,23 @@ function ContactDashboardContent() {
     fetchInquiries();
   }, [categoryFilter, selectedCompany, selectedWebsite]);
 
-  const pendingDuplicateCount = inquiries.filter((i) => i.duplicateStatus === "pending").length;
-  const reviewCount = inquiries.filter((i) => i.reviewRequired).length;
-  const filteredInquiries = inquiries
+  // "All Inquiries" leaves out career entries; they are listed under Career Contact and Career Applications
+  const listedInquiries = categoryFilter
+    ? inquiries
+    : inquiries.filter((i) => i.category !== "Career" && !i.isCareerApplication);
+  const pendingDuplicateCount = listedInquiries.filter((i) => i.duplicateStatus === "pending").length;
+  const reviewCount = listedInquiries.filter((i) => i.reviewRequired).length;
+  // The sidebar sub-pages already load a single category, so the dropdown only applies to "All Inquiries"
+  const activeType = categoryFilter ? "all" : typeFilter;
+  const typeCounts = listedInquiries.reduce<Record<string, number>>((acc, item) => {
+    const key = item.category || "General";
+    acc[key] = (acc[key] || 0) + 1;
+    return acc;
+  }, {});
+  const typeOptions = Array.from(new Set(["Sales", ...Object.keys(CATEGORY_LABELS), ...Object.keys(typeCounts)]))
+    .filter((type) => type !== "Career");
+  const filteredInquiries = listedInquiries
+    .filter((item) => activeType === "all" || (item.category || "General") === activeType)
     .filter((item) => !reviewOnly || item.reviewRequired)
     .filter((item) => !duplicatesOnly || (item.duplicateStatus && item.duplicateStatus !== "none"))
     .filter(
@@ -294,11 +310,30 @@ function ContactDashboardContent() {
             </div>
           )}
 
+          {!categoryFilter && (
+            <div className="relative">
+              <Filter size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+              <select
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+                aria-label="Filter by category"
+                className="h-10 appearance-none cursor-pointer pl-9 pr-9 bg-white border border-gray-200 rounded-xl text-xs font-bold text-[#11253e] hover:border-[#f99d1c] focus:outline-none focus:ring-2 focus:ring-[#f99d1c]/20 focus:border-[#f99d1c] transition-all"
+              >
+                <option value="all">All Categories ({listedInquiries.length})</option>
+                {typeOptions.map((type) => (
+                  <option key={type} value={type}>
+                    {type === "Other" ? "Other" : CATEGORY_LABELS[type] || type} ({typeCounts[type] || 0})
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+            </div>
+          )}
           {/* Duplicate approvals */}
-          {!isViewer && (
+          {!isViewer && (pendingDuplicateCount > 0 || duplicatesOnly) && (
             <button
               onClick={() => setDuplicatesOnly((v) => !v)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
+              className={`inline-flex items-center gap-2 h-10 px-3.5 rounded-xl text-xs font-bold border transition-all ${
                 duplicatesOnly
                   ? "bg-amber-500 text-white border-amber-500"
                   : "bg-white text-[#11253e] border-gray-200 hover:border-amber-400"
@@ -312,19 +347,21 @@ function ContactDashboardContent() {
           )}
 
           {/* Enquiries the AI was not sure about */}
-          <button
-            onClick={() => setReviewOnly((v) => !v)}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
-              reviewOnly
-                ? "bg-amber-500 text-white border-amber-500"
-                : "bg-white text-[#11253e] border-gray-200 hover:border-amber-400"
-            }`}
-          >
-            Needs Review
-            <span className={`px-1.5 rounded-full text-[10px] ${reviewOnly ? "bg-white/25" : "bg-amber-100 text-amber-800"}`}>
-              {reviewCount}
-            </span>
-          </button>
+          {(reviewCount > 0 || reviewOnly) && (
+            <button
+              onClick={() => setReviewOnly((v) => !v)}
+              className={`inline-flex items-center gap-2 h-10 px-3.5 rounded-xl text-xs font-bold border transition-all ${
+                reviewOnly
+                  ? "bg-amber-500 text-white border-amber-500"
+                  : "bg-white text-[#11253e] border-gray-200 hover:border-amber-400"
+              }`}
+            >
+              Needs Review
+              <span className={`px-1.5 rounded-full text-[10px] ${reviewOnly ? "bg-white/25" : "bg-amber-100 text-amber-800"}`}>
+                {reviewCount}
+              </span>
+            </button>
+          )}
 
           {/* Search Input */}
           <div className="relative">
@@ -334,7 +371,7 @@ function ContactDashboardContent() {
               placeholder="Search messages..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#f99d1c]/20 focus:border-[#f99d1c] w-full md:w-60 transition-all"
+              className="h-10 pl-10 pr-4 bg-white border border-gray-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#f99d1c]/20 focus:border-[#f99d1c] w-full md:w-60 transition-all"
             />
           </div>
         </div>

@@ -12,7 +12,6 @@ import {
   Activity,
   DollarSign,
   Loader2,
-  RefreshCw,
   AlertCircle,
   Target,
   Briefcase,
@@ -50,20 +49,21 @@ export default function SalesDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const fetchDashboard = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  // silent: a background refresh, with no spinner, and a failure keeps the figures already shown
+  const fetchDashboard = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const { ok, data } = await salesApi.getDashboardStats();
       if (ok && data.success) {
+        setError("");
         setStats(data.stats || EMPTY_STATS);
         setFollowUps(data.upcomingFollowUps || []);
         setRecent(data.recentActivities || []);
-      } else {
+      } else if (!silent) {
         setError(data.message || "Failed to load dashboard data.");
       }
     } catch {
-      setError("Unable to connect to server.");
+      if (!silent) setError("Unable to connect to server.");
     } finally {
       setLoading(false);
     }
@@ -71,6 +71,17 @@ export default function SalesDashboardPage() {
 
   useEffect(() => {
     fetchDashboard();
+
+    // Auto-refresh every 30 seconds and when the user returns to the tab
+    const refresh = () => {
+      if (document.visibilityState === "visible") fetchDashboard(true);
+    };
+    const interval = setInterval(refresh, 30000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [fetchDashboard]);
 
   const hour = new Date().getHours();
@@ -118,14 +129,6 @@ export default function SalesDashboardPage() {
             </p>
           </div>
           <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              onClick={fetchDashboard}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-gray-50 border border-gray-200 text-gray-700 text-xs font-bold rounded-xl transition-all"
-            >
-              <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-              Refresh
-            </button>
             <Link
               href="/sales/leads/new"
               className="inline-flex items-center gap-2 bg-[#f99d1c] hover:bg-[#e88f10] text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-lg shadow-[#f99d1c]/30 transition-all active:scale-95"

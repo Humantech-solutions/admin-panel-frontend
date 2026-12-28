@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, Suspense } from "react";
+import { useEffect, useState, useCallback, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   BarChart3,
@@ -9,7 +9,7 @@ import {
   CheckCircle2,
   DollarSign,
   Loader2,
-  RefreshCw,
+  Filter,
   ShieldAlert,
   FileBarChart,
   X,
@@ -80,11 +80,18 @@ function SalesPerformanceContent() {
     activities: SalesLeadActivity[];
   } | null>(null);
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const activeFilterCount = [employeeFilter !== "all", statusFilter !== "all", dateFrom, dateTo].filter(Boolean).length;
+  // Only the newest request may update the page, so a slow reply never overwrites newer filters
+  const latestRequest = useRef(0);
+
   const effectiveCompany = selectedCompany || urlCompany || undefined;
 
-  const fetchPerformance = useCallback(async () => {
+  // silent: a background refresh, with no spinner or error pop-up
+  const fetchPerformance = useCallback(async (silent = false) => {
     if (!isAdmin) return;
-    setLoading(true);
+    const requestId = ++latestRequest.current;
+    if (!silent) setLoading(true);
     try {
       const { ok, data } = await salesApi.getSalesPerformance({
         companyId: effectiveCompany,
@@ -93,23 +100,37 @@ function SalesPerformanceContent() {
         dateFrom: dateFrom || undefined,
         dateTo: dateTo || undefined,
       });
+      if (requestId !== latestRequest.current) return;
       if (ok && data.success) {
         setSummary(data.summary);
         setEmployees(data.employees || []);
         setStatusBreakdown(data.statusBreakdown || []);
         setSourceBreakdown(data.sourceBreakdown || []);
-      } else {
+      } else if (!silent) {
         toast.error(data.message || "Failed to load sales performance.");
       }
     } catch {
-      toast.error("Unable to connect to server.");
+      if (!silent) toast.error("Unable to connect to server.");
     } finally {
-      setLoading(false);
+      if (requestId === latestRequest.current) setLoading(false);
     }
   }, [effectiveCompany, employeeFilter, statusFilter, dateFrom, dateTo, isAdmin]);
 
   useEffect(() => {
     fetchPerformance();
+  }, [fetchPerformance]);
+
+  // Auto-refresh every 30 seconds and when the user returns to the tab
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible") fetchPerformance(true);
+    };
+    const timer = setInterval(refresh, 30000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [fetchPerformance]);
 
   const openEmployeeReport = useCallback(async (employeeId: string) => {
@@ -167,67 +188,75 @@ function SalesPerformanceContent() {
           </p>
         </div>
         <button
-          onClick={fetchPerformance}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-gray-200 hover:bg-gray-50 text-gray-600 text-sm font-semibold rounded-xl"
+          onClick={() => setFiltersOpen((v) => !v)}
+          aria-expanded={filtersOpen}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 border text-sm font-semibold rounded-xl transition-all ${
+            filtersOpen ? "bg-[#11253e] border-[#11253e] text-white" : "bg-white border-gray-200 hover:bg-gray-50 text-gray-600"
+          }`}
         >
-          <RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Refresh
+          <Filter size={15} /> Filters
+          {activeFilterCount > 0 && (
+            <span className="px-1.5 rounded-full text-[10px] font-bold bg-[#f99d1c] text-white">{activeFilterCount}</span>
+          )}
         </button>
       </div>
 
       {/* Filters */}
-      <div className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm flex flex-wrap items-center gap-3">
-        {isSuper && companies.length > 0 && (
+      {filtersOpen && (
+        <div className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm flex flex-wrap items-center gap-3">
+          {isSuper && companies.length > 0 && (
+            <select
+              value={selectedCompany}
+              onChange={(e) => setSelectedCompany(e.target.value)}
+              className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold text-[#11253e]"
+            >
+              <option value="">All Companies</option>
+              {companies.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+            </select>
+          )}
           <select
-            value={selectedCompany}
-            onChange={(e) => setSelectedCompany(e.target.value)}
+            value={employeeFilter}
+            onChange={(e) => setEmployeeFilter(e.target.value)}
             className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold text-[#11253e]"
           >
-            <option value="">All Companies</option>
-            {companies.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+            <option value="all">All Sales Employees</option>
+            {employees.map((emp) => (
+              <option key={emp.employeeId} value={emp.employeeId}>{emp.name}</option>
+            ))}
           </select>
-        )}
-        <select
-          value={employeeFilter}
-          onChange={(e) => setEmployeeFilter(e.target.value)}
-          className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold text-[#11253e]"
-        >
-          <option value="all">All Sales Employees</option>
-          {employees.map((emp) => (
-            <option key={emp.employeeId} value={emp.employeeId}>{emp.name}</option>
-          ))}
-        </select>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold text-[#11253e]"
-        >
-          <option value="all">All Lead Statuses</option>
-          {LEAD_STATUSES.map((st) => <option key={st} value={st}>{st}</option>)}
-        </select>
-        <input
-          type="date"
-          value={dateFrom}
-          onChange={(e) => setDateFrom(e.target.value)}
-          className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold text-[#11253e]"
-          aria-label="Date from"
-        />
-        <span className="text-xs text-gray-400">to</span>
-        <input
-          type="date"
-          value={dateTo}
-          onChange={(e) => setDateTo(e.target.value)}
-          className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold text-[#11253e]"
-          aria-label="Date to"
-        />
-        {(employeeFilter !== "all" || statusFilter !== "all" || dateFrom || dateTo) && (
-          <button
-            onClick={() => { setEmployeeFilter("all"); setStatusFilter("all"); setDateFrom(""); setDateTo(""); }}
-            className="text-xs font-bold text-[#f99d1c] hover:underline ml-auto"
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold text-[#11253e]"
           >
-            Reset Filters
-          </button>
-        )}
-      </div>
+            <option value="all">All Lead Statuses</option>
+            {LEAD_STATUSES.map((st) => <option key={st} value={st}>{st}</option>)}
+          </select>
+          <input
+            type="date"
+            value={dateFrom}
+            onChange={(e) => setDateFrom(e.target.value)}
+            className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold text-[#11253e]"
+            aria-label="Date from"
+          />
+          <span className="text-xs text-gray-400">to</span>
+          <input
+            type="date"
+            value={dateTo}
+            onChange={(e) => setDateTo(e.target.value)}
+            className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold text-[#11253e]"
+            aria-label="Date to"
+          />
+          {(employeeFilter !== "all" || statusFilter !== "all" || dateFrom || dateTo) && (
+            <button
+              onClick={() => { setEmployeeFilter("all"); setStatusFilter("all"); setDateFrom(""); setDateTo(""); }}
+              className="text-xs font-bold text-[#f99d1c] hover:underline ml-auto"
+            >
+              Reset Filters
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Summary KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
@@ -382,106 +411,124 @@ function SalesPerformanceContent() {
 
       {/* Individual Sales Employee Performance Report Modal */}
       {reportOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-3xl w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl">
-            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between sticky top-0 bg-white z-10">
-              <div>
-                <h2 className="text-lg font-bold text-[#11253e]">
-                  {reportData ? `${reportData.employee.name} — Performance Report` : "Loading Report…"}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#11253e]/60 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="bg-[#11253e] px-6 py-4 flex items-center gap-3 shrink-0">
+              <div className="w-11 h-11 rounded-full bg-[#f99d1c] text-white flex items-center justify-center text-lg font-bold shrink-0">
+                {reportData?.employee.name?.[0]?.toUpperCase() ?? "…"}
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-base font-bold text-white truncate">
+                  {reportData ? reportData.employee.name : "Loading report…"}
                 </h2>
                 {reportData && (
-                  <p className="text-xs text-gray-400">{reportData.employee.email} · Joined {formatDate(reportData.employee.createdAt)}</p>
+                  <p className="text-xs text-white/60 truncate">
+                    Performance report · {reportData.employee.email} · Joined {formatDate(reportData.employee.createdAt)}
+                  </p>
                 )}
               </div>
-              <button onClick={() => setReportOpen(false)} className="text-gray-400 hover:text-[#11253e]"><X size={20} /></button>
+              <button onClick={() => setReportOpen(false)} aria-label="Close report" className="p-1.5 rounded-lg text-white/60 hover:text-white hover:bg-white/10">
+                <X size={18} />
+              </button>
             </div>
 
             {reportLoading || !reportData ? (
               <div className="p-16 text-center"><Loader2 className="w-8 h-8 text-[#f99d1c] animate-spin mx-auto" /></div>
             ) : (
-              <div className="p-6 space-y-6">
+              <div className="p-6 space-y-6 overflow-y-auto">
+                {/* Headline numbers */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {[
-                    { label: "Total Leads", value: reportData.metrics.totalLeadsCreated },
-                    { label: "Contacted", value: reportData.metrics.leadsContacted },
-                    { label: "Converted", value: reportData.metrics.convertedLeads },
-                    { label: "Conversion Rate", value: `${reportData.metrics.conversionRate}%` },
-                    { label: "In Follow-up", value: reportData.metrics.followUpLeads },
-                    { label: "Follow-ups Done", value: reportData.metrics.followUpsCompleted },
-                    { label: "Est. Deal Value", value: formatCurrency(reportData.metrics.estimatedDealValue) },
-                    { label: "Converted Value", value: formatCurrency(reportData.metrics.convertedDealValue) },
-                  ].map((item) => (
-                    <div key={item.label} className="p-3.5 rounded-xl bg-gray-50 border border-gray-100">
-                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{item.label}</p>
-                      <p className="text-lg font-extrabold text-[#11253e] mt-0.5">{item.value}</p>
+                    { label: "Total Leads", value: reportData.metrics.totalLeadsCreated, icon: BarChart3, cls: "bg-sky-50 text-sky-600" },
+                    { label: "Converted", value: reportData.metrics.convertedLeads, icon: CheckCircle2, cls: "bg-emerald-50 text-emerald-600" },
+                    { label: "Conversion Rate", value: `${reportData.metrics.conversionRate}%`, icon: TrendingUp, cls: "bg-orange-50 text-[#f99d1c]" },
+                    { label: "Est. Deal Value", value: formatCurrency(reportData.metrics.estimatedDealValue), icon: DollarSign, cls: "bg-purple-50 text-purple-600" },
+                  ].map(({ label, value, icon: Icon, cls }) => (
+                    <div key={label} className="rounded-xl border border-gray-200 p-3.5">
+                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center mb-2 ${cls}`}><Icon size={16} /></div>
+                      <p className="text-xl font-extrabold text-[#11253e] truncate">{value}</p>
+                      <p className="text-xs text-gray-500">{label}</p>
                     </div>
                   ))}
                 </div>
 
-                <div>
-                  <h3 className="text-xs font-bold text-[#11253e] uppercase tracking-wider mb-2.5">Status Breakdown</h3>
-                  <div className="flex flex-wrap gap-2">
-                    {reportData.statusBreakdown.map((sb) => (
-                      <div key={sb.status} className="px-3 py-1.5 rounded-xl bg-gray-50 border border-gray-200 text-xs font-semibold text-[#11253e]">
-                        {sb.status}: <strong className="text-[#f99d1c] ml-1">{sb.count}</strong>
+                {/* Secondary numbers */}
+                <dl className="grid grid-cols-2 sm:grid-cols-4 gap-y-3 rounded-xl bg-gray-50 py-3 sm:divide-x sm:divide-gray-200">
+                  {[
+                    { label: "Contacted", value: reportData.metrics.leadsContacted },
+                    { label: "In Follow-up", value: reportData.metrics.followUpLeads },
+                    { label: "Follow-ups Done", value: reportData.metrics.followUpsCompleted },
+                    { label: "Converted Value", value: formatCurrency(reportData.metrics.convertedDealValue) },
+                  ].map((item) => (
+                    <div key={item.label} className="px-4 flex flex-col">
+                      <dt className="text-xs text-gray-500">{item.label}</dt>
+                      <dd className="text-sm font-bold text-[#11253e]">{item.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+
+                {/* Status breakdown */}
+                <section>
+                  <h3 className="text-sm font-bold text-[#11253e] mb-2.5">Status Breakdown</h3>
+                  <div className="flex h-2.5 rounded-full overflow-hidden bg-gray-100">
+                    {reportData.statusBreakdown.map((sb, i) =>
+                      sb.count > 0 ? <div key={sb.status} style={{ flexGrow: sb.count, backgroundColor: PIE_COLORS[i % PIE_COLORS.length] }} /> : null
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-x-5 gap-y-1.5 mt-3">
+                    {reportData.statusBreakdown.map((sb, i) => (
+                      <div key={sb.status} className={`flex items-center gap-1.5 text-xs ${sb.count > 0 ? "text-[#11253e]" : "text-gray-400"}`}>
+                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length] }} />
+                        {sb.status}<strong>{sb.count}</strong>
                       </div>
                     ))}
                   </div>
-                </div>
+                </section>
 
-                <div>
-                  <h3 className="text-xs font-bold text-[#11253e] uppercase tracking-wider mb-2.5">Assigned Leads ({reportData.leads.length})</h3>
+                {/* Leads */}
+                <section>
+                  <h3 className="text-sm font-bold text-[#11253e] mb-2.5">Assigned Leads ({reportData.leads.length})</h3>
                   {reportData.leads.length === 0 ? (
                     <p className="text-xs text-gray-400">No leads in selected filter range.</p>
                   ) : (
-                    <div className="overflow-x-auto border border-gray-100 rounded-xl">
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-gray-50 border-b border-gray-100">
-                          <tr>
-                            <th className="px-4 py-2.5 font-bold text-gray-500">Lead</th>
-                            <th className="px-4 py-2.5 font-bold text-gray-500">Email</th>
-                            <th className="px-4 py-2.5 font-bold text-gray-500">Status</th>
-                            <th className="px-4 py-2.5 font-bold text-gray-500 text-right">Value</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-50">
-                          {reportData.leads.slice(0, 15).map((l) => (
-                            <tr key={l._id}>
-                              <td className="px-4 py-2.5 font-bold text-[#11253e]">{l.leadName}</td>
-                              <td className="px-4 py-2.5 text-gray-500">{l.email}</td>
-                              <td className="px-4 py-2.5"><LeadStatusBadge status={l.status} /></td>
-                              <td className="px-4 py-2.5 text-right font-semibold text-[#11253e]">{formatCurrency(l.estimatedDealValue)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                    <ul className="border border-gray-200 rounded-xl divide-y divide-gray-100">
+                      {reportData.leads.slice(0, 15).map((l) => (
+                        <li key={l._id} className="px-4 py-3 flex items-center gap-3">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-bold text-[#11253e] truncate">{l.leadName}</p>
+                            <p className="text-xs text-gray-500 truncate">{l.email}</p>
+                          </div>
+                          <LeadStatusBadge status={l.status} />
+                          <span className="w-24 text-right text-sm font-bold text-[#11253e]">{formatCurrency(l.estimatedDealValue)}</span>
+                        </li>
+                      ))}
+                    </ul>
                   )}
-                </div>
+                </section>
 
-                <div>
-                  <h3 className="text-xs font-bold text-[#11253e] uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
-                    <Activity size={14} /> Recent Activity ({reportData.activities.length})
+                {/* Activity timeline */}
+                <section>
+                  <h3 className="text-sm font-bold text-[#11253e] mb-3 flex items-center gap-1.5">
+                    <Activity size={15} /> Recent Activity ({reportData.activities.length})
                   </h3>
                   {reportData.activities.length === 0 ? (
                     <p className="text-xs text-gray-400">No recent activities.</p>
                   ) : (
-                    <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                    <ol className="ml-1 border-l border-gray-200 space-y-4">
                       {reportData.activities.map((act) => (
-                        <div key={act._id} className="p-3 bg-gray-50 border border-gray-100 rounded-xl text-xs flex items-start justify-between gap-3">
-                          <div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <ActivityTypeBadge type={act.type} />
-                              <span className="font-bold text-[#11253e]">{act.title}</span>
-                            </div>
-                            {act.description && <p className="text-gray-600 mt-1">{act.description}</p>}
+                        <li key={act._id} className="relative pl-5">
+                          <span className="absolute -left-[5px] top-1.5 w-[9px] h-[9px] rounded-full bg-[#f99d1c] ring-4 ring-white" />
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <ActivityTypeBadge type={act.type} />
+                            <span className="text-[11px] text-gray-400">{formatDateTime(act.createdAt)}</span>
                           </div>
-                          <span className="text-[10px] text-gray-400 whitespace-nowrap">{formatDateTime(act.createdAt)}</span>
-                        </div>
+                          <p className="text-sm font-semibold text-[#11253e] mt-1">{act.title}</p>
+                          {act.description && <p className="text-xs text-gray-500 mt-0.5">{act.description}</p>}
+                        </li>
                       ))}
-                    </div>
+                    </ol>
                   )}
-                </div>
+                </section>
               </div>
             )}
           </div>
