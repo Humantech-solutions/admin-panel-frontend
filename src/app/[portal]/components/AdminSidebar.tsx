@@ -20,6 +20,7 @@ import {
   Settings,
   LayoutDashboard,
   Users,
+  TrendingUp,
 } from "lucide-react";
 import { useCompanies } from "@/lib/useCompanies";
 import { useAuth } from "@/context/AuthContext";
@@ -37,7 +38,7 @@ const getCompanyNavItems = (company: string, role?: string) => {
 
 
 
-const getWebsiteNavItems = (company: string, website: string) => [
+const getWebsiteNavItems = (company: string, website: string, role?: string) => [
   {
     label: "Dashboard",
     href: `/admin/dashboard?company=${company}&website=${website}`,
@@ -69,6 +70,10 @@ const getWebsiteNavItems = (company: string, website: string) => [
 
   { label: "Sales Mails", href: `/admin/dashboard/sales-mails?company=${company}&website=${website}`, icon: <Mail size={20} /> },
   { label: "Chat Queries", href: `/admin/dashboard/chat-queries?company=${company}&website=${website}`, icon: <MessageSquare size={20} /> },
+  // Admin-only page; the figures are company-wide, not filtered by website
+  ...(["company_admin", "superadmin", "super_user"].includes(role || "")
+    ? [{ label: "Sales Performance", href: `/admin/dashboard/sales-performance?company=${company}&website=${website}`, icon: <TrendingUp size={20} /> }]
+    : []),
 ];
 
 interface AdminSidebarProps {
@@ -125,7 +130,7 @@ export function AdminSidebar({ isOpen, onToggle, isMobileOpen, onMobileClose }: 
   const navItems = isSuperAdmin
     ? getSuperAdminNavItems(user?.role)
     : currentWebsite
-      ? getWebsiteNavItems(currentCompanySlug, currentWebsite)
+      ? getWebsiteNavItems(currentCompanySlug, currentWebsite, user?.role)
       : getCompanyNavItems(currentCompanySlug, user?.role);
 
   const toggleExpand = (label: string) => {

@@ -10,17 +10,26 @@ import { CompaniesProvider } from "@/lib/useCompanies";
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user, authLoading } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
+    if (authLoading) return;
     if (!isAuthenticated) {
       const stored = sessionStorage.getItem("adminAuth");
       if (stored !== "true") {
         router.replace("/login");
+        return;
       }
     }
-  }, [isAuthenticated, router]);
+    if (user?.role === "company_sales") {
+      router.replace("/sales/dashboard");
+    }
+  }, [isAuthenticated, authLoading, user, router]);
+
+  if (user?.role === "company_sales") {
+    return null;
+  }
 
   return (
     <CompaniesProvider>

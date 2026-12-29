@@ -1,15 +1,26 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { API_BASE_URL } from "@/config/api";
 
-interface User {
+export interface User {
   _id?: string;
+  id?: string;
   name?: string;
   email: string;
   role?: string;
+  phone?: string;
+  department?: string;
   companyId?: string | null;
+  companySlug?: string | null;
+  companyName?: string | null;
+  status?: string;
+  mfaEnabled?: boolean;
+  mustChangePassword?: boolean;
+  needsCompanySetup?: boolean;
+  createdAt?: string;
+  lastLoginAt?: string;
 }
 
 interface AuthResult {
@@ -26,10 +37,13 @@ interface AuthResult {
 
 interface AuthContextType {
   isAuthenticated: boolean;
+  authLoading: boolean;
   user: User | null;
   login: (email: string, password: string) => Promise<AuthResult>;
   verifyMfa: (mfaToken: string, otp: string) => Promise<AuthResult>;
   register: (name: string, email: string, password: string, companyName?: string, siteUrl?: string) => Promise<AuthResult>;
+  refreshProfile: () => Promise<User | null>;
+  updateUserLocal: (partial: Partial<User>) => void;
   logout: () => void;
 }
 
@@ -37,44 +51,78 @@ const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [user, setUser] = useState<User | null>(null);
   const router = useRouter();
+
+  const clearSession = useCallback(() => {
+    setIsAuthenticated(false);
+    setUser(null);
+    if (typeof window !== "undefined") {
+      sessionStorage.removeItem("adminAuth");
+      sessionStorage.removeItem("adminUser");
+      sessionStorage.removeItem("adminToken");
+    }
+  }, []);
+
+  const refreshProfile = useCallback(async (): Promise<User | null> => {
+    const token = typeof window !== "undefined" ? sessionStorage.getItem("adminToken") : null;
+    if (!token) return null;
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/users/profile`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (res.status === 401 || res.status === 403) {
+        clearSession();
+        return null;
+      }
+      const data = await res.json();
+      if (data.success && data.user) {
+        setUser(data.user);
+        setIsAuthenticated(true);
+        sessionStorage.setItem("adminUser", JSON.stringify(data.user));
+        return data.user;
+      }
+      return null;
+    } catch (err) {
+      console.error("Error fetching profile:", err);
+      return null;
+    }
+  }, [clearSession]);
+
+  const updateUserLocal = useCallback((partial: Partial<User>) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, ...partial };
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem("adminUser", JSON.stringify(updated));
+      }
+      return updated;
+    });
+  }, []);
 
   useEffect(() => {
     const storedAuth = sessionStorage.getItem("adminAuth");
     const token = sessionStorage.getItem("adminToken");
     const storedUser = sessionStorage.getItem("adminUser");
 
-    if (storedAuth === "true" && storedUser) {
+    if (storedAuth === "true" && storedUser && token) {
       try {
         setIsAuthenticated(true);
         setUser(JSON.parse(storedUser));
-      } catch (e) {
-        setIsAuthenticated(false);
-        setUser(null);
+      } catch {
+        clearSession();
+        setAuthLoading(false);
+        return;
       }
-    }
-    if (storedAuth !== "true" || !token) {
-      setIsAuthenticated(false);
-      setUser(null);
+      refreshProfile().finally(() => setAuthLoading(false));
     } else {
-      fetch(`${API_BASE_URL}/api/users/profile`, {
-        headers: {
-          "Authorization": `Bearer ${token}`
-        }
-      })
-      .then(res => res.json())
-      .then(data => {
-        if (data.success && data.user) {
-          setUser(data.user);
-          sessionStorage.setItem("adminUser", JSON.stringify(data.user));
-        }
-      })
-      .catch(err => {
-        console.error("Error fetching profile on mount:", err);
-      });
+      clearSession();
+      setAuthLoading(false);
     }
-  }, []);
+  }, [clearSession, refreshProfile]);
 
   const login = async (email: string, password: string): Promise<AuthResult> => {
     try {
@@ -94,7 +142,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             success: true,
             passwordChangeRequired: true,
             mfaToken: data.mfaToken,
-            message: data.message
+            message: data.message,
           };
         }
 
@@ -105,10 +153,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             mfaSetupRequired: data.mfaSetupRequired,
             mfaToken: data.mfaToken,
             qrCodeUrl: data.qrCodeUrl,
-            message: data.message
+            message: data.message,
           };
         }
-        
+
         setIsAuthenticated(true);
         setUser(data.user);
         sessionStorage.setItem("adminAuth", "true");
@@ -176,17 +224,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const logout = () => {
-    setIsAuthenticated(false);
-    setUser(null);
-    sessionStorage.removeItem("adminAuth");
-    sessionStorage.removeItem("adminUser");
-    sessionStorage.removeItem("adminToken");
+  const logout = useCallback(() => {
+    clearSession();
     router.push("/login");
-  };
+  }, [clearSession, router]);
 
   return (
-    <AuthContext.Provider value={{ isAuthenticated, user, login, verifyMfa, register, logout }}>
+    <AuthContext.Provider value={{ isAuthenticated, authLoading, user, login, verifyMfa, register, refreshProfile, updateUserLocal, logout }}>
       {children}
     </AuthContext.Provider>
   );

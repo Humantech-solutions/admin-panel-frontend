@@ -6,6 +6,8 @@ import { API_BASE_URL } from "@/config/api";
 import { useCompanies } from "@/lib/useCompanies";
 import { useAuth } from "@/context/AuthContext";
 import SendEmailModal from "@/components/SendEmailModal";
+import DuplicateReviewModal from "@/components/sales/DuplicateReviewModal";
+import { DuplicateLeadBadge } from "@/components/sales/SalesBadges";
 import {
   MessageSquare,
   Mail,
@@ -20,12 +22,15 @@ import {
   Phone,
   Building2,
   Filter,
+  ChevronDown,
   FileText,
   Download,
   Linkedin,
 } from "lucide-react";
+import AIClassificationPanel, { CATEGORY_LABELS, ClassifiedInquiry } from "./AIClassificationPanel";
 
-interface ContactInquiry {
+interface ContactInquiry extends ClassifiedInquiry {
+  isCareerApplication?: boolean;
   _id: string;
   name: string;
   email: string;
@@ -42,16 +47,39 @@ interface ContactInquiry {
   project?: string;
   resume?: string;
   linkedin?: string;
+  isSalesLead?: boolean;
+  duplicateStatus?: "none" | "pending" | "approved" | "rejected" | "superseded";
+  salesRepName?: string;
+  salesRepEmail?: string;
 }
 
 const STATUSES = ["New", "Contacted", "Followup", "Closed"];
+const SALES_LEAD_STATUSES = [
+  "New",
+  "Contacted",
+  "Follow-up",
+  "Converted",
+  "Not Converted",
+];
 
 const STATUS_STYLES: Record<string, string> = {
   New: "bg-blue-50 text-blue-600",
   Contacted: "bg-amber-50 text-amber-600",
   Followup: "bg-orange-50 text-orange-600",
   Closed: "bg-emerald-50 text-emerald-600",
+  "Follow-up": "bg-orange-50 text-orange-700",
+  Converted: "bg-emerald-50 text-emerald-700",
+  "Not Converted": "bg-rose-50 text-rose-700",
 };
+
+function getSafePathname(rawUrl?: string): string {
+  if (!rawUrl) return "";
+  try {
+    return new URL(rawUrl.startsWith("http") ? rawUrl : `https://${rawUrl}`).pathname;
+  } catch {
+    return rawUrl;
+  }
+}
 
 function ContactDashboardContent() {
   const searchParams = useSearchParams();
@@ -83,8 +111,12 @@ function ContactDashboardContent() {
   const [inquiries, setInquiries] = useState<ContactInquiry[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
   const [selectedInquiry, setSelectedInquiry] = useState<ContactInquiry | null>(null);
   const [emailTarget, setEmailTarget] = useState<ContactInquiry | null>(null);
+  const [duplicateReviewId, setDuplicateReviewId] = useState<string | null>(null);
+  const [duplicatesOnly, setDuplicatesOnly] = useState(false);
+  const [reviewOnly, setReviewOnly] = useState(false);
 
   useEffect(() => {
     setSelectedCompany(activeCompanySlug);
@@ -162,17 +194,39 @@ function ContactDashboardContent() {
     fetchInquiries();
   }, [categoryFilter, selectedCompany, selectedWebsite]);
 
-  const filteredInquiries = inquiries.filter(
+  // "All Inquiries" leaves out career entries; they are listed under Career Contact and Career Applications
+  const listedInquiries = categoryFilter
+    ? inquiries
+    : inquiries.filter((i) => i.category !== "Career" && !i.isCareerApplication);
+  const pendingDuplicateCount = listedInquiries.filter((i) => i.duplicateStatus === "pending").length;
+  const reviewCount = listedInquiries.filter((i) => i.reviewRequired).length;
+  // The sidebar sub-pages already load a single category, so the dropdown only applies to "All Inquiries"
+  const activeType = categoryFilter ? "all" : typeFilter;
+  const typeCounts = listedInquiries.reduce<Record<string, number>>((acc, item) => {
+    const key = item.category || "General";
+    acc[key] = (acc[key] || 0) + 1;
+    return acc;
+  }, {});
+  const typeOptions = Array.from(new Set(["Sales", ...Object.keys(CATEGORY_LABELS), ...Object.keys(typeCounts)]))
+    .filter((type) => type !== "Career");
+  const filteredInquiries = listedInquiries
+    .filter((item) => activeType === "all" || (item.category || "General") === activeType)
+    .filter((item) => !reviewOnly || item.reviewRequired)
+    .filter((item) => !duplicatesOnly || (item.duplicateStatus && item.duplicateStatus !== "none"))
+    .filter(
     (item) =>
       (item.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
       (item.email || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
       (item.subject || "").toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const updateStatus = async (id: string, newStatus: string) => {
+  const updateStatus = async (id: string, newStatus: string, isSalesLead?: boolean) => {
     try {
       const token = sessionStorage.getItem("adminToken");
-      await fetch(`${API_BASE_URL}/api/contact/${id}/status`, {
+      const endpoint = isSalesLead
+        ? `${API_BASE_URL}/api/sales-leads/${id}/status`
+        : `${API_BASE_URL}/api/contact/${id}/status`;
+      await fetch(endpoint, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -256,6 +310,59 @@ function ContactDashboardContent() {
             </div>
           )}
 
+          {!categoryFilter && (
+            <div className="relative">
+              <Filter size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+              <select
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+                aria-label="Filter by category"
+                className="h-10 appearance-none cursor-pointer pl-9 pr-9 bg-white border border-gray-200 rounded-xl text-xs font-bold text-[#11253e] hover:border-[#f99d1c] focus:outline-none focus:ring-2 focus:ring-[#f99d1c]/20 focus:border-[#f99d1c] transition-all"
+              >
+                <option value="all">All Categories ({listedInquiries.length})</option>
+                {typeOptions.map((type) => (
+                  <option key={type} value={type}>
+                    {type === "Other" ? "Other" : CATEGORY_LABELS[type] || type} ({typeCounts[type] || 0})
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+            </div>
+          )}
+          {/* Duplicate approvals */}
+          {!isViewer && (pendingDuplicateCount > 0 || duplicatesOnly) && (
+            <button
+              onClick={() => setDuplicatesOnly((v) => !v)}
+              className={`inline-flex items-center gap-2 h-10 px-3.5 rounded-xl text-xs font-bold border transition-all ${
+                duplicatesOnly
+                  ? "bg-amber-500 text-white border-amber-500"
+                  : "bg-white text-[#11253e] border-gray-200 hover:border-amber-400"
+              }`}
+            >
+              Duplicate Approvals
+              <span className={`px-1.5 rounded-full text-[10px] ${duplicatesOnly ? "bg-white/25" : "bg-amber-100 text-amber-800"}`}>
+                {pendingDuplicateCount}
+              </span>
+            </button>
+          )}
+
+          {/* Enquiries the AI was not sure about */}
+          {(reviewCount > 0 || reviewOnly) && (
+            <button
+              onClick={() => setReviewOnly((v) => !v)}
+              className={`inline-flex items-center gap-2 h-10 px-3.5 rounded-xl text-xs font-bold border transition-all ${
+                reviewOnly
+                  ? "bg-amber-500 text-white border-amber-500"
+                  : "bg-white text-[#11253e] border-gray-200 hover:border-amber-400"
+              }`}
+            >
+              Needs Review
+              <span className={`px-1.5 rounded-full text-[10px] ${reviewOnly ? "bg-white/25" : "bg-amber-100 text-amber-800"}`}>
+                {reviewCount}
+              </span>
+            </button>
+          )}
+
           {/* Search Input */}
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
@@ -264,7 +371,7 @@ function ContactDashboardContent() {
               placeholder="Search messages..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#f99d1c]/20 focus:border-[#f99d1c] w-full md:w-60 transition-all"
+              className="h-10 pl-10 pr-4 bg-white border border-gray-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#f99d1c]/20 focus:border-[#f99d1c] w-full md:w-60 transition-all"
             />
           </div>
         </div>
@@ -297,6 +404,19 @@ function ContactDashboardContent() {
                     <td className="px-6 py-4">
                       <div className="flex flex-col">
                         <span className="text-sm font-bold text-[#11253e]">{item.name}</span>
+                        {item.isSalesLead && item.duplicateStatus && item.duplicateStatus !== "none" && (
+                          <span className="mt-0.5 flex items-center gap-2">
+                            <DuplicateLeadBadge state={item.duplicateStatus} />
+                            {!isViewer && (
+                              <button
+                                onClick={(e) => { e.stopPropagation(); setDuplicateReviewId(item._id); }}
+                                className="text-[10px] font-bold text-[#f99d1c] hover:underline"
+                              >
+                                {item.duplicateStatus === "pending" ? "Review" : "View"}
+                              </button>
+                            )}
+                          </span>
+                        )}
                         <span className="text-[11px] text-gray-400 font-medium truncate max-w-[180px]">{item.subject}</span>
                         <a
                           href={`mailto:${item.email}`}
@@ -314,11 +434,15 @@ function ContactDashboardContent() {
                         <span className="text-xs text-[#11253e] font-bold truncate transition-all" title={item.pageTitle}>
                           {item.pageTitle || "Quick Contact"}
                         </span>
-                        {item.pageUrl && (
-                          <span className="text-[10px] text-gray-400 font-mono truncate hover:text-[#f99d1c] transition-colors" title={item.pageUrl}>
-                            {new URL(item.pageUrl).pathname}
+                        {item.isSalesLead && item.salesRepName ? (
+                          <span className="text-[11px] text-gray-500 font-medium truncate">
+                            Sales Rep: <strong className="text-[#11253e]">{item.salesRepName}</strong>
                           </span>
-                        )}
+                        ) : item.pageUrl ? (
+                          <span className="text-[10px] text-gray-400 font-mono truncate hover:text-[#f99d1c] transition-colors" title={item.pageUrl}>
+                            {getSafePathname(item.pageUrl)}
+                          </span>
+                        ) : null}
                       </div>
                     </td>
                     <td className="px-6 py-4">
@@ -339,11 +463,24 @@ function ContactDashboardContent() {
                             ? "bg-purple-50 text-purple-600"
                             : item.category === "Footer"
                             ? "bg-teal-50 text-teal-600"
+                            : item.category === "Sales"
+                            ? "bg-orange-50 text-[#f99d1c]"
                             : "bg-gray-100 text-gray-600"
                         }`}
                       >
                         {item.category || "General"}
                       </span>
+                      {item.originalCategory && item.originalCategory !== item.category && (
+                        <span className="block text-[10px] text-gray-400 mt-1">
+                          from {CATEGORY_LABELS[item.originalCategory] || item.originalCategory}
+                        </span>
+                      )}
+                      {item.ai?.status === "done" && (
+                        <span className="block text-[10px] text-gray-400 mt-0.5">AI {item.ai.confidence}%</span>
+                      )}
+                      {item.reviewRequired && (
+                        <span className="block text-[10px] font-bold text-amber-700 mt-0.5">Review</span>
+                      )}
                     </td>
                     <td className="px-6 py-4">
                       <span className="text-xs font-semibold text-gray-500">
@@ -535,12 +672,19 @@ function ContactDashboardContent() {
                 </div>
 
                 <div className="bg-[#f8f9fa] rounded-2xl p-5 border border-gray-100 space-y-4">
-                  <div className="space-y-1">
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest flex items-center gap-2">
-                      <Globe size={12} /> Source Page
-                    </p>
-                    <p className="text-[#11253e] font-bold text-[11px] leading-snug">{selectedInquiry.pageTitle || "Quick Contact"}</p>
-                  </div>
+                    <div className="space-y-1">
+                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest flex items-center gap-2">
+                        <Globe size={12} /> {selectedInquiry.isSalesLead ? "Lead Source" : "Source Page"}
+                      </p>
+                      <p className="text-[#11253e] font-bold text-[11px] leading-snug">
+                        {selectedInquiry.pageTitle || "Quick Contact"}
+                      </p>
+                      {selectedInquiry.isSalesLead && selectedInquiry.salesRepName && (
+                        <p className="text-[11px] text-gray-600 font-medium">
+                          Created by: <strong className="text-[#11253e]">{selectedInquiry.salesRepName}</strong>
+                        </p>
+                      )}
+                    </div>
                   {selectedInquiry.pageUrl && (
                     <div className="space-y-1">
                       <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Source URL</p>
@@ -556,24 +700,81 @@ function ContactDashboardContent() {
                   )}
                 </div>
 
+                {!selectedInquiry.isSalesLead && (
+                  <AIClassificationPanel
+                    key={selectedInquiry._id}
+                    inquiry={selectedInquiry}
+                    canEdit={!isViewer}
+                    onSaved={(changes) => {
+                      setSelectedInquiry({ ...selectedInquiry, ...changes });
+                      fetchInquiries();
+                    }}
+                  />
+                )}
+
                 {!isViewer && (
                   <div className="pt-4 border-t border-gray-100">
                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3">Action Status</p>
-                    <div className="grid grid-cols-2 gap-3">
-                      {STATUSES.map((st) => (
+                    {selectedInquiry.isSalesLead ? (
+                      <>
+                      <select
+                        value={selectedInquiry.status || "New"}
+                        disabled={
+                          ["Converted", "Not Converted"].includes(selectedInquiry.status) ||
+                          selectedInquiry.duplicateStatus === "pending" ||
+                          selectedInquiry.duplicateStatus === "rejected" ||
+                          selectedInquiry.duplicateStatus === "superseded"
+                        }
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          if (
+                            ["Converted", "Not Converted"].includes(next) &&
+                            !window.confirm(`Mark this lead as ${next}? ${next} is a final status and only an Admin can reopen it.`)
+                          ) {
+                            return;
+                          }
+                          updateStatus(selectedInquiry._id, next, true);
+                        }}
+                        className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-[#11253e] focus:outline-none focus:border-[#f99d1c] focus:bg-white cursor-pointer transition-all"
+                        aria-label="Lead Status"
+                      >
+                        {SALES_LEAD_STATUSES.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
+                      {selectedInquiry.duplicateStatus === "pending" && (
                         <button
-                          key={st}
-                          onClick={() => updateStatus(selectedInquiry._id, st)}
-                          className={`text-[11px] font-bold px-3 py-2 rounded-lg border transition-all ${
-                            (selectedInquiry.status || "New") === st
-                              ? "bg-[#11253e] text-white border-[#11253e]"
-                              : "bg-white text-gray-400 border-gray-100 hover:border-[#f99d1c] hover:text-[#f99d1c]"
-                          }`}
+                          onClick={() => setDuplicateReviewId(selectedInquiry._id)}
+                          className="mt-2 w-full text-xs font-bold px-3 py-2 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
                         >
-                          {st}
+                          Review duplicate (approve / reject)
                         </button>
-                      ))}
-                    </div>
+                      )}
+                      {["Converted", "Not Converted"].includes(selectedInquiry.status) && (
+                        <p className="text-[11px] text-gray-400 mt-2">
+                          Closed lead. Reopen it from Sales Leads → Manage.
+                        </p>
+                      )}
+                      </>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-3">
+                        {STATUSES.map((st) => (
+                          <button
+                            key={st}
+                            onClick={() => updateStatus(selectedInquiry._id, st)}
+                            className={`text-[11px] font-bold px-3 py-2 rounded-lg border transition-all ${
+                              (selectedInquiry.status || "New") === st
+                                ? "bg-[#11253e] text-white border-[#11253e]"
+                                : "bg-white text-gray-400 border-gray-100 hover:border-[#f99d1c] hover:text-[#f99d1c]"
+                            }`}
+                          >
+                            {st}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -655,6 +856,14 @@ function ContactDashboardContent() {
             </div>
           </div>
         </div>
+      )}
+
+      {duplicateReviewId && (
+        <DuplicateReviewModal
+          leadId={duplicateReviewId}
+          onClose={() => setDuplicateReviewId(null)}
+          onDecided={fetchInquiries}
+        />
       )}
 
       {emailTarget && (
